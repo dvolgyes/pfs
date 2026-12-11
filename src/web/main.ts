@@ -22,12 +22,15 @@ import { type Serve, serve } from "../p2p/sender.ts";
 import { offered } from "./files.ts";
 import { report, reset, type View as Shown, size } from "./progress.ts";
 import {
+	cap,
 	chosen,
+	held,
 	type Picker,
 	type Staged,
 	space,
 	staged,
 	sweep,
+	usable,
 } from "./save.ts";
 import { type Choice, choose, follow, saved, storage } from "./theme.ts";
 
@@ -195,6 +198,7 @@ function start(): void {
 		const mine = fetches;
 		room = id;
 		let handle: FileSystemFileHandle | undefined;
+		let memory = false;
 		let refused = false;
 		let limit: string | undefined;
 		title.textContent = "Looking for the sender";
@@ -212,7 +216,13 @@ function start(): void {
 			report: shown,
 			async decide(offer) {
 				present(offer);
-				const free = dialog() === undefined ? await space() : undefined;
+				const own = dialog() === undefined;
+				memory = own && !(await usable());
+				if (memory && offer.bytes > cap) {
+					limit = `The file needs ${size(offer.bytes)}. This window does not let the page store files, so the page keeps at most ${size(cap)} in memory. Open the page in a normal window, or receive it with the command-line tool.`;
+					return false;
+				}
+				const free = own && !memory ? await space() : undefined;
 				if (free !== undefined && offer.bytes > free) {
 					limit = `The file needs ${size(offer.bytes)}, and this browser lets the page store ${size(free)} more. Receive it with the command-line tool or in a Chromium browser.`;
 					return false;
@@ -232,9 +242,11 @@ function start(): void {
 			},
 			async create(offer) {
 				const made =
-					handle === undefined
-						? await staged(offer.name)
-						: await chosen(handle);
+					handle !== undefined
+						? await chosen(handle)
+						: memory
+							? held(offer.name)
+							: await staged(offer.name);
 				if ("error" in made) return made;
 				const store = "store" in made ? made.store : made;
 				if (mine !== fetches) {

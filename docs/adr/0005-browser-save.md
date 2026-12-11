@@ -64,3 +64,19 @@ Evidence from the page receive tests (`tests/browser/transfer.spec.ts`, Chromium
   Simple, but the tab memory grows with the file size.
 - **Delete the copy right after the download starts.**
   Frees the disk earlier, but S4 showed that it breaks the download.
+
+## Amendment: a window without page storage (2026-12-11)
+
+Context: Firefox 162 rejects `navigator.storage.getDirectory()` with `SecurityError` in a private window and when the site may not store data.
+The page then failed only after the user clicked Accept, with "Opening the page storage failed (SecurityError)".
+
+Decision of the owner: in such a window the page keeps the file in memory, up to 256 MiB.
+
+- Without the save dialog, the page first tests `getDirectory()`, before it asks the user.
+- If the test fails, it refuses an offer above 256 MiB without asking, and names a normal window and the command-line tool as alternatives.
+- Otherwise it collects the parts in memory and builds one `File` at the commit, which the Save button downloads as before.
+  Leaving the receive screen drops the file.
+- Where the page storage works, nothing changes; the memory path is not a fallback for a full quota.
+
+Consequences: in that case the tab memory reaches the file size, and probably about twice the file size for a short time while the `File` is built; this was not measured.
+Chromium allows the page storage in an Incognito window, so its tests deny the storage with an init script; the Firefox tests use a real private window.

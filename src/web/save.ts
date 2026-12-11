@@ -133,6 +133,59 @@ export async function staged(name: string): Promise<Staged | Fault> {
 	};
 }
 
+/** The largest file that the page keeps in memory, when the browser denies it the origin-private file system. */
+export const cap = 256 * 1024 * 1024;
+
+/** Whether the browser lets the page use the origin-private file system; Firefox denies it in a private window. */
+export function usable(): Promise<boolean> {
+	return navigator.storage.getDirectory().then(
+		() => true,
+		() => false,
+	);
+}
+
+/**
+ * Keeps the file in memory, for a browser that denies the page its storage. The caller bounds the size with `cap`
+ * before it accepts the offer; the transfer refuses bytes beyond the offer.
+ */
+export function held(name: string): Staged {
+	let parts: Uint8Array<ArrayBuffer>[] = [];
+	let copy: File | undefined;
+	const remove = async () => {
+		parts = [];
+		copy = undefined;
+		return undefined;
+	};
+	return {
+		store: {
+			write: async (data) => {
+				parts.push(data as Uint8Array<ArrayBuffer>);
+				return undefined;
+			},
+			truncate: async (bytes) => {
+				const kept: Uint8Array<ArrayBuffer>[] = [];
+				let total = 0;
+				for (const part of parts) {
+					if (total >= bytes) break;
+					kept.push(part.subarray(0, bytes - total));
+					total += kept.at(-1)?.length ?? 0;
+				}
+				if (total < bytes) kept.push(new Uint8Array(bytes - total));
+				parts = kept;
+				return undefined;
+			},
+			commit: async () => {
+				copy = new File(parts, name);
+				parts = [];
+				return { saved: name };
+			},
+			discard: remove,
+		},
+		file: async () => copy ?? { error: "The file is no longer in memory." },
+		remove,
+	};
+}
+
 /** Deletes the copies that no open page holds, such as those of a closed or crashed tab. */
 export async function sweep(): Promise<Fault | undefined> {
 	const dir = await incoming();
