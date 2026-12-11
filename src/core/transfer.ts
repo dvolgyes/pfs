@@ -48,14 +48,22 @@ export const flow: Flow = {
 	quiet: 30_000,
 };
 
+/** A failed read or write, with a text for the user; the transfer fails with it. */
+export interface Fault {
+	readonly error: string;
+}
+
 /** The file on the sending side; a read past the end returns fewer bytes. */
 export interface Source {
-	read(offset: number, length: number): Promise<Uint8Array<ArrayBuffer>>;
+	read(
+		offset: number,
+		length: number,
+	): Promise<Uint8Array<ArrayBuffer> | Fault>;
 }
 
 /** The file on the receiving side; each write appends. */
 export interface Sink {
-	write(data: Uint8Array): Promise<void>;
+	write(data: Uint8Array): Promise<Fault | undefined>;
 }
 
 export type Sent =
@@ -186,6 +194,10 @@ export function send(wire: Wire, job: Sending): Promise<Sent> {
 			}
 			const part = await job.source.read(sent, length);
 			if (over()) break;
+			if (!(part instanceof Uint8Array)) {
+				fail(part.error);
+				break;
+			}
 			if (part.length !== length) {
 				fail("The source file changed: it has fewer bytes than offered.");
 				break;
@@ -244,7 +256,8 @@ export function receive(wire: Wire, job: Receiving): Promise<Received> {
 	const timer = watch(quiet, () => fail(stalled(quiet)));
 	const store = async (part: Uint8Array) => {
 		if (stopped) return;
-		await job.sink.write(part);
+		const fault = await job.sink.write(part);
+		if (fault) return fail(fault.error);
 		await job.chain?.add(part);
 		stored += part.length;
 		timer.touch();
@@ -301,13 +314,14 @@ export async function chainTo(
 	source: Source,
 	bytes: number,
 	hash: Hash,
-): Promise<Chain> {
+): Promise<Chain | Fault> {
 	const sum = chain(hash);
 	for (let offset = 0; offset < bytes; offset += block) {
 		const length = Math.min(block, bytes - offset);
 		const part = await source.read(offset, length);
+		if (!(part instanceof Uint8Array)) return part;
 		if (part.length !== length)
-			throw new Error("The source file changed: it is shorter than before.");
+			return { error: "The source file changed: it is shorter than before." };
 		await sum.add(part);
 	}
 	return sum;

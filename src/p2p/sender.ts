@@ -116,6 +116,7 @@ export async function serve(options: Serving): Promise<Serve> {
 			: from === 0
 				? chain(sha256)
 				: await chainTo(file, from, sha256);
+		if (digest && "error" in digest) return abort(digest.error);
 		if (!(await line.open)) {
 			if (phase === "sending") paused({ type: "closed", sent, acked: from });
 			return;

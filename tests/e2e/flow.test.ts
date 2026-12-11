@@ -71,7 +71,7 @@ function store(delay = 0): Kept {
 		},
 		async commit() {
 			state = "committed";
-			return "kept";
+			return { saved: "kept" };
 		},
 		async discard() {
 			state = "discarded";

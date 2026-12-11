@@ -4,6 +4,7 @@ import { type Control, limits, type Offer } from "../core/protocol.ts";
 import { shown } from "../core/text.ts";
 import {
 	flow as defaults,
+	type Fault,
 	type Flow,
 	type Received,
 	receive,
@@ -14,14 +15,17 @@ import { pause } from "./sender.ts";
 import { type Options, open, type Peer, type Session } from "./session.ts";
 import { type Line, wire } from "./wire.ts";
 
-/** A file being received: the stored bytes stay hidden under a temporary name until `commit`. */
+/**
+ * A file being received: the stored bytes stay hidden under a temporary name until `commit`. Fault texts go to the
+ * sender too, so they name no local path.
+ */
 export interface Store extends Sink {
 	/** Cuts the stored bytes to `bytes`, before a resume. */
-	truncate(bytes: number): Promise<void>;
+	truncate(bytes: number): Promise<Fault | undefined>;
 	/** Gives the file its final name, without replacing an existing file, and returns where it is. */
-	commit(): Promise<string>;
+	commit(): Promise<{ readonly saved: string } | Fault>;
 	/** Deletes the stored bytes. */
-	discard(): Promise<void>;
+	discard(): Promise<Fault | undefined>;
 }
 
 /** The offer as the user sees it: the name has passed the name rule and `from` is safe to show. */
@@ -42,7 +46,7 @@ export interface Fetching {
 	/** Asks the user; true accepts the file. */
 	readonly decide: (offer: Shown) => Promise<boolean>;
 	/** Creates the temporary file for an accepted offer. */
-	readonly create: (offer: Shown) => Promise<Store>;
+	readonly create: (offer: Shown) => Promise<Store | Fault>;
 	/** How long a transfer waits for its sender after a lost connection, in milliseconds. */
 	readonly pause?: number;
 	/** How long the receiver waits after `done` for the sender to close, in milliseconds. */
@@ -96,7 +100,8 @@ export async function fetch(options: Fetching): Promise<Fetch> {
 		current?.line.end();
 		if (held) {
 			await held.running;
-			if (!result.ok) await held.store.discard();
+			const fault = result.ok ? undefined : await held.store.discard();
+			if (fault) report.problem(fault.error);
 		}
 		resolve(result);
 	};
@@ -140,7 +145,12 @@ export async function fetch(options: Fetching): Promise<Fetch> {
 						? "The digest did not match; the copy was deleted."
 						: "The byte count did not match the offer; the copy was deleted.",
 			});
-		const saved = await state.store.commit();
+		const committed = await state.store.commit();
+		if ("error" in committed) {
+			held = undefined;
+			return finish({ ok: false, error: committed.error });
+		}
+		const { saved } = committed;
 		report.progress(state.offer.bytes, state.offer.bytes);
 		report.status("Stored; waiting for the sender to close.");
 		const line = current?.line;
@@ -195,10 +205,12 @@ export async function fetch(options: Fetching): Promise<Fetch> {
 			await peer.send({ type: "refuse" }).catch(() => {});
 			return finish({ ok: false, error: "The file was refused." });
 		}
+		const store = await options.create(view);
+		if ("error" in store) return abort(store.error);
 		const state: Held = {
 			offer: { ...offer, name: named.name },
 			transfer: offer.transfer,
-			store: await options.create(view),
+			store,
 			...(offer.digest ? { chain: chain(sha256) } : {}),
 			stored: 0,
 		};
@@ -220,7 +232,8 @@ export async function fetch(options: Fetching): Promise<Fetch> {
 			return abort(
 				"The sender offered a different file after the lost connection.",
 			);
-		await state.store.truncate(state.stored);
+		const fault = await state.store.truncate(state.stored);
+		if (fault) return abort(fault.error);
 		report.status(`Resuming at byte ${state.stored}.`);
 		run(state, current.line, {
 			type: "resume",

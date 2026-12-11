@@ -185,14 +185,16 @@ async function resumed(closeAt: number, digest: boolean) {
 
 	const second = link(32 * 1024, 64 * 1024);
 	const rest = store(second.b, 0, held.stored);
+	const resumed = digest
+		? await chainTo(source(data), held.stored, sha256)
+		: undefined;
+	assert.ok(!(resumed && "error" in resumed));
 	const [sent, received] = await Promise.all([
 		send(second.a, {
 			source: source(data),
 			bytes: data.length,
 			from: held.stored,
-			...(digest
-				? { chain: await chainTo(source(data), held.stored, sha256) }
-				: {}),
+			...(resumed ? { chain: resumed } : {}),
 			flow: small,
 		}),
 		receive(second.b, {
@@ -305,6 +307,55 @@ test("the sender fails on an ack above its sent count, binary data, and a short 
 	});
 	assert.equal(short.type, "failed");
 	if (short.type === "failed") assert.match(short.reason, /source/);
+});
+
+test("a read or write error fails the transfer with the error text", async () => {
+	const data = content(200 * 1024);
+	const reading = link();
+	reading.b.listen({ message: () => {}, low: () => {}, close: () => {} });
+	const sent = await send(reading.a, {
+		source: {
+			read: async (offset, length) =>
+				offset < 64 * 1024
+					? data.slice(offset, offset + length)
+					: { error: "The disk could not be read." },
+		},
+		bytes: data.length,
+		flow: small,
+	});
+	assert.deepEqual(sent, {
+		type: "failed",
+		reason: "The disk could not be read.",
+	});
+	const writing = link();
+	let writes = 0;
+	const received = receive(writing.b, {
+		sink: {
+			write: async () =>
+				++writes > 2 ? { error: "The disk is full." } : undefined,
+		},
+		bytes: data.length,
+		flow: small,
+	});
+	void send(writing.a, {
+		source: source(data),
+		bytes: data.length,
+		flow: small,
+	});
+	assert.deepEqual(await received, {
+		type: "failed",
+		reason: "The disk is full.",
+		stored: 2 * small.chunk,
+	});
+	writing.close();
+	assert.deepEqual(
+		await chainTo(
+			{ read: async () => ({ error: "The disk could not be read." }) },
+			10,
+			sha256,
+		),
+		{ error: "The disk could not be read." },
+	);
 });
 
 test("each side fails when it sees no progress for the quiet time", async () => {
