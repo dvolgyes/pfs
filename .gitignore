@@ -1,5 +1,7 @@
 node_modules/
 dist/
+spikes/s0/adapters/
+spikes/s5/site/
 *.tsbuildinfo
 coverage/
 test-results/
