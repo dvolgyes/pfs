@@ -1,77 +1,150 @@
-# send-file: peer-to-peer file transfer — handover plan
+# peer-file-send: plan
 
-Status: plan for a new project, written 2026-12-10 from the opentrick code base and a survey of existing tools (section "Prior art and references").
-All paths are relative to `~/`.
-`OT` means `workspace/opentrick`.
-Line numbers refer to opentrick commit `33f677a`.
+## Context
 
-## Goal
+Status: approved by the owner on 2026-12-11.
+This plan replaces the handover plan of 2026-12-10, which git commit `7e62a8c` holds in full.
 
-A TypeScript package gives two commands and one static web page.
-Two parties who share a random room ID get a direct WebRTC connection, and one party sends a file to the other.
-The project has no server of its own.
+The tool is a serverless peer-to-peer file transfer: two parties share a random room ID, get a direct WebRTC connection through Trystero, and one sends a file to the other.
+The first plan was written against Trystero 0.26 and the opentrick code base (`~/workspace/opentrick`, `OT` below).
+The owner asked for a refinement, for the latest Trystero (pinned), and for as few dependencies as possible.
+This file records the owner's decisions, the evidence that changed the first plan, and the resulting increments.
+The sections "Tar and receive rules" and "Prior art and references" hold text that is verbatim from the first plan.
+
+## Owner decisions (2026-12-11)
+
+| Topic | Decision |
+| -- | -- |
+| Scope of version 1 | CLI and web page, all four directions |
+| `--ssh` identity proof | Dropped; spike S3 (fingerprints) is dropped with it |
+| Room ID | 128-bit random ID, copy and paste, link with the ID in the URL fragment |
+| No direct path | No TURN; the tool explains the failure |
+| Signaling | One Trystero strategy over trackers, Nostr and MQTT, ported to 0.27, with `mqtt` as a dependency |
+| Node WebRTC | werift is the one accepted exception to "no extra dependencies"; no other library is tested |
+| Integrity | Byte count by default; optional chained native digest, off by default; measure the speed of both |
+| Dev tools | `typescript`, `@playwright/test`, `@biomejs/biome`; Node's test runner; no Vite, no vitest |
+| Name and run | npm package `peer-file-send`, one binary with subcommands, started with `npx` |
+| Licence | MIT |
 
 ```text
-send-file PATH... [--room ID] [--ssh]
-> Room ID for the receiver: {ID}    Web: https://dvolgyes.github.io/send-file/#{ID}
-receive-file ID [-o FOLDER] [--ssh]
-> {ID}: X wants to send you N files (Y GB). No ssh fingerprint | ssh fingerprint: accepted
+npx peer-file-send send PATH... [--room ID] [--from NAME] [--digest]
+npx peer-file-send receive ID [-o DIR] [--yes --max-bytes N]
+Web: https://dvolgyes.github.io/peer-file-send/#ID
 ```
 
-Acceptance:
+`send` writes the room ID and the link to stdout, and `receive` writes the stored path to stdout.
+Progress, prompts and diagnostics go to stderr.
 
-- CLI to CLI, CLI to web, web to CLI and web to web transfers complete, and the received bytes equal the sent bytes.
-- Memory use does not grow with the file size on either side.
-- The CLI sends one file as raw bytes, and several files or directories as one uncompressed tar stream.
-- The web page sends one file.
-- A receiver always stores exactly one file and never extracts a tar.
-- A tar with an absolute path, a `..` segment or a link entry is refused on the sending side and on the receiving side.
+Consequences of "no extra dependencies" that change earlier answers:
 
-Non-goals for version 1: resume after a connection loss, TURN, compression, more than one receiver, extraction.
+- The QR code is dropped, because it needs a library; the page offers a copy button and the native share dialog (`navigator.share`) where the browser has one.
+- `@noble/hashes`, node-datachannel and `@roamhq/wrtc` are not used.
+- Type packages (`@types/node`, `@types/ws`) and the test relay hub's `ws` and `mqtt-packet` are dev-only additions; `ws`, `mqtt-packet` and `@types/ws` are already in the tree through `mqtt`.
 
-## Technique to reuse from opentrick
+## Evidence that changed the first plan
 
-Read `OT/docs/adr/0004-p2p-table-elected-host.md` (sections "Link and identity" and "Transport") first.
+Sources: `OT` at commit `33f677a`, the npm registry, and the Trystero 0.27.0 packages on unpkg, read on 2026-12-11.
+Nothing was run except `node -e` on the local Node 22.22.1.
 
-| Need | Source | Use in send-file |
-| -- | -- | -- |
-| Discovery over three kinds of public relay in one Trystero strategy, so a pair gets one connection | `OT/src/p2p/signaling.ts:81` and `:102`, with `torrent.ts`, `nostr.ts`, `mqtt.ts`, `relay-socket.ts`, `topic-mapping.ts` | Copy; keep the MIT notices (`OT/public/licenses/Trystero-NOTICE.txt`) |
-| Relay and STUN lists, URL checks, no TURN | `OT/src/p2p/config.ts:13-38`, `OT/src/call/ice.ts` | Copy; keep the env overrides and `none` for tests |
-| Secret in the link fragment, room name derived by SHA-256, secret as Trystero password | `OT/src/p2p/link.ts`, `OT/src/p2p/keys.ts` (`deriveTableId`), `OT/src/p2p/mesh.ts:310-317` | Same pattern with the room ID |
-| WebRTC in Node | `OT/src/bot/cli.ts:2` and `:138-146` (werift 0.25.1 as `rtcPolyfill`) | Same entry; see spike S1 |
-| Named actions with a size limit and a validator before any use | `OT/src/p2p/mesh.ts:219` and `:589`, `OT/src/p2p/wire.ts`, `OT/src/p2p/limits.ts:150-155` | `sf-ctl` (JSON, 8 KiB) and `sf-data` (binary) |
-| Rejoin when alone, relay socket replacement, network change | `OT/src/p2p/mesh.ts` (`REJOIN_MS`, `#networkChanged`), `OT/src/p2p/network-watch.ts`, `OT/src/p2p/limits.ts:78-121` | Copy the rejoin and the socket replacement; a two-peer room needs them most |
-| Diagnosis when no direct path exists | `OT/src/p2p/stun-probe.ts`, `OT/src/p2p/webrtc-check.ts` | Explain a failed connection to the user |
-| Tests without public services | `OT/tests/e2e/relay-hub.ts`, `OT/tests/unit/p2p-signaling.test.ts`, `OT/tests/browser/trystero-pair.ts` | Local tracker, Nostr and MQTT fakes; werift pairs |
+1. **Trystero 0.27.0 is a rewrite** (2026-11-11, `engines.node >= 22`, wire protocol incompatible with 0.26).
+   `joinRoom(config, roomId)` takes two arguments, `makeAction` returns an object, `room.getSelf()` replaces `selfId`, and listeners return an unsubscribe function.
+2. **The OT adapters cannot be copied.**
+   They use core exports and adapter hooks that 0.27 removed (`selfId`, `sha1`, `hashWith`, `deactivate`, `manualReconnection`).
+   The stock 0.27 packages export only `joinRoom`, so a three-kind strategy needs copied adapter source.
+   Upstream Nostr and MQTT now build on `createTopicStrategy` (`nostr/index.mjs:243`, `mqtt/index.mjs:146`).
+3. **OT's `bound()` wrapper breaks on 0.27.**
+   The relay lease is released by the exact promise that `relayManager.lease()` returned, and the boot-failure marker sits on that promise (`relay-manager.mjs`, `strategy.mjs`).
+   A `.then()` wrapper returns another promise; the predicted effects are open sockets after `leave()` and lost boot-failure detection.
+4. **Signalling encryption is stronger in 0.27** (PBKDF2-SHA256 with 600,000 iterations, signed handshake bound to the DTLS fingerprints).
+   The relay topic is a fast hash of `appId` and `roomId` without the password, so the 128-bit ID still carries the security.
+5. **Trystero defaults are unsafe for this tool.**
+   `maxReceiveBytes` defaults to 256 MiB collected in memory for any action (`action-wire.mjs:20`), and the browser identity defaults to a stored one, which gives a stable `userId` across transfers (`identity.mjs:378`).
+6. **A payload is still collected in memory**, with a 120 s idle timeout and a 10 s drain timeout.
+   `send()` resolves when the last frame is handed to the channel, not when the peer has it.
+7. **The first plan bounds only the sender's memory.**
+   A data channel delivers messages regardless of how fast the receiver stores them, so a slow sink needs an acknowledgement window.
+8. **No runtime ships WebRTC outside the browser.**
+   `typeof RTCPeerConnection` is `undefined` on Node 22.22.1, the Node globals documentation does not list it, and the Trystero docs name werift for Node, Bun and Deno.
+   node-datachannel's polyfill differs from the standard in ways that Trystero's initiator depends on (`polyfill/RTCPeerConnection.mjs`), so it is not a drop-in alternative.
+9. **OT has no reusable Node test path.**
+   `OT/tests/e2e/relay-hub.ts` routes sockets through Playwright, and no OT test connects two werift peers.
+10. **Versions:** `@trystero-p2p/core` 0.27.0, werift 0.29.3 (OT pins 0.25.1), `mqtt` 5.17.0.
+    `peer-file-send` is free in the npm registry.
 
-Do not copy the host election, the log, sync, outbox, storage, presence, pair rooms (`rendezvous.ts`), the call or the whispers.
-A transfer has two peers and no shared state after it ends.
+## Design
 
-## Design differences
+**Dependencies.**
+Runtime: `@trystero-p2p/core` 0.27.0, `@noble/secp256k1` and `mqtt` (both required by the copied adapters), and `werift` (loaded only by the CLI).
+The `trystero` package is only a re-export of the Nostr strategy, so the composite replaces it.
+Every version is exact, `save-exact=true` is set in `.npmrc`, and each package's identity and latest version is confirmed in the registry when it is added.
+
+**Build without a bundler.**
+`tsc` compiles `src/` to ES modules for the CLI and for the page.
+A copy step places the ESM builds of core, `@noble/secp256k1` and `mqtt` under `dist/web/vendor/`, and the page resolves them through a native import map.
+Unit tests run with `node --test` on the compiled output.
+Spike S5 confirms this path.
+
+**Signaling port.**
+Start from the 0.27.0 sources of `@trystero-p2p/torrent`, `nostr` and `mqtt` (MIT, notices kept as in `OT/public/licenses/`), not from the OT 0.26 copies.
+One `createStrategy` call merges the three client sets in `init`, as `OT/src/p2p/signaling.ts:81-102` does.
+`init` returns the leased promises themselves, and a side table from client to adapter routes the calls.
+Apply an OT fix again only after a check shows that 0.27 upstream lacks it: three offers per announce, the `stopped` announce on leave, tolerance of malformed relay messages, socket replacement.
+Reuse, with their `limits.ts` constants inlined: `OT/src/p2p/config.ts` and `OT/src/call/ice.ts` (relay and STUN lists, URL checks, `none`), `network-watch.ts`, `stun-probe.ts`, `webrtc-check.ts`, `relay-check.ts`.
+The rejoin logic sits inside `OT/src/p2p/mesh.ts:515-546` and `:772-817` and must be extracted; 0.27 `setRelayConnectivity()` replaces manual reconnection.
+Room config sets `maxReceiveBytes` to the control limit, the identity option to no persistence, and `maxUsers` if S0 shows that it suits a two-peer room.
+
+**Layout** (dependencies point toward `core`, which imports neither the DOM nor `node:` modules):
+
+```text
+src/core/   id.ts  protocol.ts  transfer.ts  digest.ts  tar-write.ts  tar-check.ts  name.ts  text.ts
+src/p2p/    signaling.ts  torrent.ts  nostr.ts  mqtt.ts  relay-socket.ts  topic-mapping.ts
+            config.ts  ice.ts  session.ts  diagnose.ts
+src/cli/    main.ts  send.ts  receive.ts  walk.ts  sink.ts  term.ts
+src/web/    main.ts  ui.ts  save.ts  sw.ts        index.html
+tests/      unit/  e2e/ (Node pairs)  browser/ (Playwright)  relay-hub/
+```
+
+`transfer.ts` works on three injected interfaces: a channel pair (control and data), a byte source, and a byte sink.
+Other tooling follows OT: npm with a lockfile, strict `tsconfig`, Biome, and the same pre-commit hooks including the `innerHTML` block.
 
 **Room ID.**
-The ID is the only secret, as K is in opentrick.
-Trystero 0.26 derives the offer encryption key as SHA-256 of `secret:appId:roomId` with no slow key derivation, and the relays see a hash of the room name (`OT/node_modules/@trystero-p2p/core/dist/crypto.mjs`, `genKey` and `deriveRoomNamespace`).
-An observer of the relay traffic can therefore test ID guesses offline at hash speed.
-Default: 16 bytes from the platform CSPRNG, shown in a typing-friendly encoding with a checksum (for example Crockford base32 in groups).
-`--room` accepts only a well-formed ID of full length, never a free word.
-The surveyed tools with a short code (magic-wormhole, croc, WebWormhole, Peerline) all use a password-authenticated key exchange and a server that sees failed guesses; this design has neither, so the ID stays long (see Prior art).
-Put the ID in the URL fragment, not in the path as the request showed: a path reaches the GitHub Pages logs, and GitHub Pages has no route for unknown paths.
+16 bytes from the platform CSPRNG, shown as Crockford base32 in groups with a checksum.
+Room name: the first 22 base64url characters of `SHA-256("peer-file-send|room|v1|" + ID bytes)`.
+Trystero password: the canonical ID string.
+`appId`: `github.com/dvolgyes/peer-file-send`.
+The page reads the fragment and then removes it from the address bar with `history.replaceState`.
 
-**Protocol (`sf-ctl`).**
-`hello {version, role}`, `offer {kind: file|tar, name, bytes, files, sender}`, `accept`, `refuse`, `end {bytes, sha256}`, `done`, `abort {reason}`, `busy`.
-The sender serves the first peer that completes `hello` and answers `busy` to any other peer.
+**Control protocol** (Trystero action `sf-ctl`, JSON, 8 KiB limit in the `onReceive` gate, validator before any use):
+`hello {version, role}`, `offer {kind: file|tar, name, bytes, files, digest, from?}`, `accept`, `refuse`, `ack {bytes}`, `done`, `abort {reason}`, `busy`.
+The sender serves the first peer that completes `hello` with the role `receiver` and answers `busy` to any other.
+Two peers with the same role abort with a message that names the conflict.
+`--from` has no default, so the tool does not disclose the OS user name.
+`receive --yes` skips the prompt and is accepted only together with `--max-bytes`.
+
+**Data path and flow control.**
+Chunks go in order over the path that S2 selects.
+The expected result is an own data channel on `room.getPeers()[peerId].connection`, created with `negotiated: true` and the same fixed `id` (2 or more) on both sides, because Trystero closes its own channel when an in-band channel appears (`peer.mjs`).
+`end {bytes, digest?}` travels as the last message on the data channel, so it cannot overtake a chunk.
+Sender: wait for `bufferedamountlow` before the next read, and keep at most one window (start value 8 MiB) of bytes without an `ack`.
+Receiver: send `ack` after the sink has stored the bytes, or after the stream has pulled them for a stream sink.
+Receiver: abort on a chunk before `accept`, a chunk over the size limit, bytes over the offer, or a window violation.
 The sender exits with success only after `done`.
 
-**Transfer (`sf-data`).**
-Trystero collects a whole binary payload in memory before delivery (`action-receiver.mjs`, `new Uint8Array(state.size)`), with 16 KiB frames and a 120 s timeout (`data-limits.mjs`).
-One file therefore cannot be one payload.
-Send fixed-size chunks in order and wait for each send before the next read, so the data channel buffer bounds the memory.
-On a channel of our own, the wait is the `bufferedamountlow` event after `bufferedAmount` passes a limit (Trystero uses a threshold of 65535).
-The WebRTC-File-Sharing page in Prior art shows the design to avoid: one message for the whole file and one Blob in memory.
-The alternative is a second data channel on the same connection (`mesh.connection(peer)`, `OT/src/p2p/mesh.ts:354`).
-It must be `negotiated: true` on both sides, because Trystero owns `ondatachannel` (`peer.mjs:209-211`).
-Spike S2 selects one.
+**Integrity.**
+Default: the receiver compares the stored byte count with the offer; DTLS gives the transport integrity.
+Optional (`--digest`, a checkbox on the page, off by default): both sides compute `R0 = SHA-256("peer-file-send|chain|v1")` and `Ri = SHA-256(R(i-1) || chunk i)` with native `crypto.subtle`, and the receiver compares the last value with `end.digest`.
+The chained value detects faults in our own chunk and sink code.
+It is not a security control and it does not equal `sha256sum` of the file.
+
+**Tar, receive rules, web save.**
+The section "Tar and receive rules" below gives the rules, for the CLI receiver and the web receiver alike.
+The pax and ustar field limits there come from memory, so read the POSIX pax specification before the writer is written.
+On the page, a failed check aborts the writable or errors the stream, and removes any origin-private copy, so that no complete-looking file remains.
+In Playwright, `showSaveFilePicker` is replaced by an init script that returns an origin-private file handle, so the test runs the real `createWritable` path without a native dialog.
+
+## Tar and receive rules
+
+The two paragraphs below are verbatim from the first plan.
 
 **Tar (sender only writes, receiver only checks).**
 A small ustar writer of our own needs no dependency: entries of type file (`0`), directory (`5`) and pax header (`x`, only for a long name or a size of 8 GiB or more).
@@ -89,87 +162,110 @@ Web: the accept button is the user gesture that `showSaveFilePicker` needs, and 
 Firefox and Safari do not have `showSaveFilePicker`, so a fallback is part of version 1, and S4 selects it.
 The page must not collect the file in a Blob.
 
-**`--ssh` (CLI only).**
-Each side signs a transcript with its SSH key through `ssh-keygen -Y sign` (SSHSIG, namespace `send-file`), and the other side verifies it with `ssh-keygen -Y verify`.
-The transcript holds the protocol label, the role, the room name hash, a fresh nonce of the verifier and both DTLS certificate fingerprints from the two session descriptions, so a proof cannot be relayed to another connection.
-Both commands take the transcript on standard input, and `-Y verify` reports through its exit status.
-`-Y verify` needs an allowed-signers file and a signer identity.
-The accepted keys are therefore stored in `~/.config/send-file/known_peers` in the allowed-signers format, one line per peer with `namespaces="send-file"`: the first contact asks the user, and a later mismatch refuses the transfer.
-At the first contact, verify the proof against a temporary allowed-signers file that holds only the presented key, then show the key fingerprint to the user.
-At startup, `--ssh` checks that `ssh-keygen` supports `-Y` (OpenSSH 8.1 or newer) and stops with a clear error if it does not.
-With `--ssh`, a peer without a valid proof (also every web peer) is refused.
-WebWormhole binds its key exchange to the DTLS fingerprints in the same way, and its README states that the design had no security review.
-This composition is a cryptographic choice: it needs a specialist review before release, and the implementing agent is not the specialist.
+## Security
 
-## Security requirements
+Signals: untrusted peer and relay input, parsing (tar, JSON, relay messages), file system writes, a secret (room ID), cryptography, external exposure, supply chain.
 
-| Threat | Control and its place | Check that must fail without the control |
-| -- | -- | -- |
-| Relay or observer guesses the ID | 128-bit CSPRNG ID; format check in the CLI and the page | A short or malformed `--room` value is refused |
-| Peer sends a tar with unsafe names | Receiver's streaming checker, before the final file exists | Corpus: absolute path, `..`, link, device, GNU long name, pax `path=/x`, wrong checksum, wrong total |
-| Sender leaks paths or follows links out of the tree | Sender's walker builds names from segments and refuses links | Tree with a symlink to `/etc`; argument with `..` |
-| Peer picks the save location | Basename allowlist and exclusive create in `-o` | Names `../x`, `/x`, `a\b`, an existing file |
-| Peer text controls the terminal or the page | Length limit and printable characters before output; `textContent` in the page | Offer with ANSI escape sequences and with HTML |
-| Peer sends more than it announced, or without consent | Receiver counts bytes, accepts data only after the user accepted | Extra chunk; chunk before `accept` |
-| Peer is not the expected person (ID leaked) | `--ssh` proof bound to the DTLS fingerprints | Wrong key; a proof replayed over another connection |
-| Shell or argument injection through key text | `execFile` with an argument list, key material only in files of mode 0600 | Public key line with shell metacharacters |
-| Dependency or release tampering | Exact pins, lockfile, npm provenance; strict `connect-src` on the page | Review at each dependency change |
+| Boundary | Threat | Control and its place | Check that fails without the control |
+| -- | -- | -- | -- |
+| Relay to peer | Observer guesses the ID | 128-bit CSPRNG ID; format and checksum check in CLI and page | Short, malformed or wrong-checksum `--room` is refused |
+| Relay to peer | Malformed or hostile relay message | Adapter validation; Trystero authenticated decryption | Hub injects malformed tracker, Nostr and MQTT messages; the pair still connects |
+| Peer to receiver | Tar with unsafe names | Streaming checker before the final file exists (core, both runtimes) | Corpus on CLI and page: absolute path, `..`, link, device, GNU long name, pax `path=/x`, wrong checksum, wrong total |
+| Sender's disk | Path leak, link followed out of the tree | Walker builds names from segments, refuses links and special files | Tree with a symlink to `/etc`; argument with `..` |
+| Peer to receiver | Peer picks the save location | Basename allowlist, `.part` file, exclusive create in `-o` | `../x`, `/x`, `a\b`, an existing file |
+| Peer to user | Text controls the terminal or page | Length limit and printable characters; `textContent` only | Offer with ANSI escapes and with HTML |
+| Peer to receiver | Data without consent, too much data | Receiver state machine, byte count, `--max-bytes` with `--yes` | Chunk before `accept`; extra chunk; `--yes` without `--max-bytes`; offer over the cap |
+| Peer to either side | Memory exhaustion | Window and chunk size limit on the data path; `maxReceiveBytes` at the control limit | Throttled sink with a sender that ignores the window; 1 MiB action payload is refused |
+| Peer to sender | Third peer joins | First valid `hello` wins, `busy` to others | Second receiver gets `busy` and no bytes |
+| Browser | ID leak, tracking, page injection, framing | Fragment removed after read; no stored identity; CSP meta with `script-src 'self'` plus the import map hash and a relay `connect-src` list; refusal to run inside a frame | No fragment after load; two visits show different `userId`; inline script is blocked; framed page shows no accept button |
+| Browser | Shared origin `dvolgyes.github.io` | Service worker scope `/peer-file-send/`; origin-private copies deleted after save | Storage is empty after a completed and after an aborted transfer |
+| Supply chain | Tampered dependency or release | Exact pins, lockfile, `npm ci`, registry identity check, npm provenance at release | Review at each dependency change |
 
-Accepted by design, to state in the README: peers and relays see IP addresses, anyone who holds the ID can receive, and without TURN some network pairs cannot connect.
-Every surveyed tool for transfers over the internet has a relay fallback (transit relay, TURN or HTTP relay), so the missing fallback is the largest functional gap against the prior art.
+Accepted by the owner, to state in the README: peers and relays see IP addresses, anyone who holds the ID can receive, the sender is not authenticated, some network pairs cannot connect without TURN, and Safari is not tested.
+
+**Open before release (owner: dvolgyes).**
+The ID length, the SHA-256 room-name derivation, the use of the ID as the Trystero password and the chained digest are cryptographic choices.
+The owner's rules require a specialist review for them, and the implementing agent is not the specialist.
+Development and local tests can proceed.
+Publication to npm or GitHub Pages waits for one of: a specialist review, or the owner's written decision to publish with a "no security review" statement in the README.
 
 ## Unknowns to test first
 
-- **S1, Node throughput:** send 2 GiB between two werift processes and between werift and Chrome, and record MB/s and peak memory.
-  opentrick gives no evidence here, because its bot sends only small messages.
-  If werift is too slow, test `node-datachannel` 0.33.7 (native, checked in the registry on 2026-12-10).
-  A third candidate is `@roamhq/wrtc`, which `@noisytransfer/cli` uses (see Prior art).
-- **S2, chunk path:** compare Trystero binary actions with a negotiated second data channel for speed and bounded memory, on both runtimes.
-- **S3, fingerprints:** confirm that werift and the browsers expose `a=fingerprint` of both descriptions on the connection that Trystero returns.
-- **S4, browser save:** `showSaveFilePicker` exists in Chrome and Edge from version 86, and not in Firefox or Safari, so the fallback is required.
-  It needs HTTPS and a user gesture, which the accept button gives.
-  Test two fallbacks that do not hold the file in memory: a service worker that streams a download response (the FilePizza and StreamSaver.js pattern), and the origin private file system with an object URL.
-  A service worker can go idle during a long transfer (StreamSaver.js reports 30 s in Firefox), so measure that case.
+Spikes live in `spikes/` and are deleted after their result is recorded in an ADR.
+
+- **S0, composite on 0.27 (decides the signaling architecture).**
+  Prediction: one `createStrategy` strategy over the three 0.27 adapter sources connects two werift processes through the local relay hub, with each kind alone and with all three, and each pair gets exactly one `RTCPeerConnection`.
+  Falsified by any of: the adapter API cannot host three client kinds in one `init`; a pair gets more than one connection; a socket stays open or the process does not exit after `leave()`; an unreachable relay set gives no relay failure.
+  If falsified: stop and report; the fallback is the stock Nostr strategy against the hub's Nostr server.
+  The spike also lists which OT fixes 0.27 upstream already contains and how `maxUsers` behaves.
+- **S5, page without a bundler (decides the build).**
+  Prediction: the page loads core, `@noble/secp256k1` and `mqtt` through an inline import map under a CSP that allows the map by hash, in Chromium and Firefox.
+  If falsified: stop and report; the fallback is one dev-only bundler, which needs the owner's decision.
+- **S1 and S2, one matrix on werift (decides the data path).**
+  Columns: Trystero inline action (16 KiB, the simplest design and the baseline), Trystero bulk action (1 MiB payloads), own negotiated channel.
+  Measure MB/s and peak RSS on loopback, three runs per cell, first with 256 MiB to remove weak cells and then with 2 GiB.
+  Measure the selected path again between Node and Chrome, and with the chained digest on and off.
+  Also check that the negotiated channel fires no `negotiationneeded` in werift.
+  Stop and report the table to the owner; if werift cannot hold bounded memory or a usable speed, the report says so and no other library is tried without a new decision.
+- **S4, browser save.**
+  Confirm current `showSaveFilePicker` support, then test two fallbacks for Firefox that do not hold the file in memory: a service worker download stream, and the origin private file system with an object URL.
+  Measure memory and the service worker idle case for a 2 GiB file, and record what an aborted save leaves behind.
 
 ## Increments
 
-Each increment starts when the one before it passes its check.
+Each increment starts when the one before it passes its check, and each ends with `pre-commit run --all`, the e2e suite from increment 3 on, and one commit.
+Nothing is pushed or published without a request.
 
-1. Spikes S1 to S4.
-   Stop and report if no option meets the acceptance list.
-2. Core: copied signaling, room ID and `hello`.
-   Check: two Node processes meet through the local relay fakes and through the public relays, and a wrong ID does not connect.
-3. Single file, CLI to CLI.
-   Check: a 2 GiB random file arrives with an equal SHA-256, and a killed sender leaves no final file.
-4. Tar writer and checker.
-   Check: system `tar -tf` lists the sent tree, every entry of the unsafe corpus is refused, and each writer output passes the checker.
-5. Web page, send and receive.
-   Check: Playwright runs web to CLI and CLI to web in Chromium and in Firefox, and the page memory stays bounded for a 2 GiB file in both.
-6. `--ssh`.
-   Check: the wrong-key case, the replayed-proof case, the wrong-namespace case and the web-peer case are refused.
-   Release of this flag is blocked until the specialist review.
-7. Release: npm package with provenance, GitHub Pages, README with the accepted risks, and a TLA+ model of the offer, accept, abort and done states as the last check.
+0. **Repository.**
+   `git init` and a first commit of the original `PLAN.md`.
+   Then the package scaffold, tooling, pre-commit, MIT `LICENSE`, and `PLAN.md` updated to this plan with its "Tar", "Receive" and "Prior art" sections kept verbatim.
+   Check: `pre-commit run --all` passes on an empty test suite.
+1. **Relay hub, then spikes.**
+   A Node relay hub with real WebSocket servers for tracker, Nostr and MQTT (routing logic from `OT/tests/e2e/relay-hub.ts`) serves CLI and browser tests; relay URL checks accept `ws:` only for loopback hosts.
+   Check: the hub's own unit tests pass (ported from `OT/tests/unit/relay-hub.test.ts`).
+   Then S0 and S5, then S1/S2, then S4.
+   Output: ADR 0001 (signaling composite), ADR 0002 (room ID and link), ADR 0003 (data path, werift numbers, digest cost), ADR 0004 (build without a bundler).
+   Stop: report to the owner; continue after the owner accepts the werift numbers.
+2. **Signaling port and session.**
+   The ported adapters with the Trystero licence and notice, `config.ts`, `ice.ts`, `id.ts`, the `hello` message with its validator, and `session.ts` with rejoin.
+   Check: two Node processes meet through the hub with each relay kind alone and with all three, a wrong ID does not connect, a silenced socket is replaced, the process exits after `leave()`, and the ported tests of `OT/tests/unit/p2p-{signaling,torrent,mqtt}.test.ts` pass.
+   An opt-in smoke test (not in pre-commit) meets through the public relays.
+3. **Single file, CLI to CLI.**
+   The rest of `protocol.ts`, `transfer.ts`, `digest.ts`, `name.ts`, `text.ts`, CLI source, sink and prompt.
+   Check, all mandatory: a unit test with a throttled sink shows that unacknowledged and queued bytes stay within the window; a 256 MiB random file arrives with an equal SHA-256 (computed by the test) and a peak RSS under a fixed cap on both sides, with the digest off and on; a killed sender leaves no final file; the consent, extra-chunk, memory, name and terminal-text rows of the security table fail without their control.
+   Opt-in: peak RSS for 2 GiB stays within a fixed margin of the 256 MiB value.
+4. **Tar writer and checker.**
+   Check: system `tar -tf` lists the sent tree, every corpus entry is refused, every writer output passes the checker, and the symlink tree is refused by the sender.
+5. **Web page.**
+   Send and receive, save path from S4, share and copy controls, CSP, frame check.
+   Check: Playwright runs web to web, web to CLI and CLI to web in Chromium and Firefox with byte equality; the web receiver refuses the tar corpus and a chunk before `accept`; the browser rows of the security table fail without their control.
+   Opt-in: the page memory stays bounded for a 2 GiB file in both browsers.
+6. **Failure explanation.**
+   `diagnose.ts` from `stun-probe.ts` and `webrtc-check.ts`.
+   Check: with STUN set to `none` and with all relays unreachable, CLI and page each give the specific cause and the CLI exits non-zero.
+7. **Release preparation.**
+   README with the accepted risks, GitHub Pages workflow, `npm pack` content check, provenance configuration, and a TLA+ model as the last check.
+   The model covers `hello`, `offer`, `accept`, `ack`, `end`, `done`, `abort` and `busy`, including `abort` on the control channel racing with chunks on the data channel.
+   Blocked on the security item "Open before release".
 
-## Decisions for the owner
+## Verification
 
-- **Run method:** the request says "ran via fo", and this plan assumes `npx`.
-- **Package name:** on 2026-12-10 `send-file` is not in the npm registry, and `receive-file` belongs to another publisher.
-  Proposal: one package with both commands, started as `npx send-file` and `npx -p send-file receive-file`.
-- **ID length:** 128 bits is long to type (26 base32 characters).
-  A shorter code is safe only with a password-authenticated key exchange, which is a larger design and needs the same review.
-  The public relays also cannot limit guesses as the magic-wormhole mailbox server does.
-  sendme shows that users accept a long ticket when they copy and paste it.
-- **End-to-end digest:** WebCrypto has no incremental SHA-256, so the page needs a library (`@noble/hashes` 2.5.0 exists, and opentrick already uses `@noble/secp256k1`).
-  Proposal: keep the digest.
-- **Licence:** opentrick is "all rights reserved", and the copied relay adapters come from MIT code.
-- **Throughput floor** for S1.
-- **Relay fallback:** TURN stays out in this plan, as in opentrick.
-  A TURN server would be the first server of the project and would carry the file bytes (encrypted by DTLS).
-  The no-action option keeps the accepted risk above.
-- **Build or adopt:** croc (CLI and web client) and WebWormhole already cover most of the goal with servers of their projects.
-  This plan assumes that "no server of its own" and one TypeScript code base justify a new tool.
+- Per increment: the check named above, written first as a failing test where it changes behaviour.
+- Commands: `npm run test` (type check, compile, `node --test`), `npm run test:e2e` (Node pairs and Playwright against the local relay hub), `npm run test:large` (2 GiB, opt-in).
+- Manual: one transfer in each of the four directions through the public relays between two networks, and one attempt with an invalid ID.
+- Limits: public relay availability and NAT behaviour are not reproducible in tests; Safari is not tested; the 2 GiB and public-relay checks are opt-in and their last result is recorded in the README.
+- Review state: an independent review of an earlier draft returned "approve with changes" with ten findings, and all ten are folded into this version; the later owner decisions (werift only, digest option, minimal tools, no bundler) have not had an independent review.
+
+## Critical files
+
+New: everything under `src/`, `tests/`, `docs/adr/`, plus `package.json`, `.npmrc`, `tsconfig*.json`, `biome.json`, `playwright.config.ts`, `.pre-commit-config.yaml`, `LICENSE`, `README.md`.
+Updated: `PLAN.md`.
+Read-only sources: `OT/src/p2p/{signaling,config,link,keys,limits,network-watch,stun-probe,webrtc-check,relay-check}.ts`, `OT/src/call/ice.ts`, `OT/src/p2p/mesh.ts` (rejoin parts), `OT/tests/e2e/relay-hub.ts`, `OT/tests/unit/{relay-hub,p2p-signaling,p2p-torrent,p2p-mqtt}.test.ts`, `OT/docs/adr/0004-p2p-table-elected-host.md`, and the 0.27.0 sources of `@trystero-p2p/{core,torrent,nostr,mqtt}`.
 
 ## Prior art and references
+
+The table and the list below are verbatim from the first plan.
+Their references to `--ssh`, to the name `send-file` and to spike S3 describe parts that this plan dropped or renamed.
 
 Surveyed on 2026-12-10 from README files, registry data and documentation; no tool was installed or run.
 No surveyed tool combines all of: no server of its own, a CLI, a browser page, bounded memory and one JavaScript code base.
@@ -196,12 +292,3 @@ Primary documents for the open details:
 - [showSaveFilePicker](https://developer.mozilla.org/en-US/docs/Web/API/Window/showSaveFilePicker) and its [support table](https://caniuse.com/mdn-api_window_showsavefilepicker).
 - [bufferedAmountLowThreshold](https://developer.mozilla.org/en-US/docs/Web/API/RTCDataChannel/bufferedAmountLowThreshold): the flow-control pattern for the chunk loop.
 - node-tar advisories CVE-2021-37701 (backslash as separator) and CVE-2021-37712 (name collisions through Unicode normalization) show why the checker refuses link entries and backslashes; read them in the GitHub advisory database before the corpus of increment 4 is written.
-
-## Evidence limits
-
-Read in opentrick: ADRs 0004, 0009 and 0010, `signaling.ts`, `config.ts`, `ice.ts`, `keys.ts`, `link.ts`, `trystero.ts`, `limits.ts`, parts of `mesh.ts` and `bot/cli.ts`, and Trystero's `crypto.mjs`, `data-limits.mjs`, `action-receiver.mjs` and two lines of `peer.mjs`.
-Not run: no spike, no transfer and no test.
-Read at the primary source on 2026-12-10: the `ssh-keygen -Y` options, PROTOCOL.sshsig and the OpenSSH 8.1 release note.
-Read only in a search summary: the browser list for `showSaveFilePicker` (caniuse) and the node-tar advisories.
-The Prior art table comes from README files and registry data; licences, features and security claims of those tools are not verified beyond that.
-From memory and not verified: the pax and ustar field limits.

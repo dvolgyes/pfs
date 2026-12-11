@@ -1,0 +1,27 @@
+{
+	"name": "peer-file-send",
+	"version": "0.0.0",
+	"private": true,
+	"description": "Peer-to-peer file transfer between two terminals or browsers over WebRTC, with public relays for the first contact and no server of its own.",
+	"license": "MIT",
+	"type": "module",
+	"engines": {
+		"node": ">=22"
+	},
+	"bin": {
+		"peer-file-send": "dist/src/cli/main.js"
+	},
+	"scripts": {
+		"clean": "rm -rf dist",
+		"build": "npm run --silent clean && tsc -p tsconfig.json",
+		"typecheck": "tsc --noEmit -p tsconfig.json",
+		"lint": "biome check .",
+		"format": "biome check --write .",
+		"test": "npm run --silent build && node --test \"dist/tests/unit/**/*.test.js\""
+	},
+	"devDependencies": {
+		"@biomejs/biome": "2.6.10",
+		"@types/node": "22.20.8",
+		"typescript": "7.0.2"
+	}
+}
