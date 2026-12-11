@@ -231,7 +231,7 @@ h2:focus {
 	grid-column: 1 / -1;
 }
 
-.pair button,
+:where(.pair) button,
 .primary {
 	min-height: 3.25rem;
 	padding: 0.75rem 1rem;
@@ -243,7 +243,7 @@ h2:focus {
 	transition: background-color 0.15s;
 }
 
-.pair button:hover {
+:where(.pair) button:not(.primary):hover {
 	background: rgb(127 140 160 / 16%);
 }
 

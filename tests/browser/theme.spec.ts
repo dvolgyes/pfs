@@ -60,3 +60,61 @@ test("a saved light choice ignores a dark system theme", async ({ page }) => {
 	await page.emulateMedia({ colorScheme: "dark" });
 	expect(await theme(page)).toBe("light");
 });
+
+/** The WCAG contrast ratio of each button's text against the background it is painted on. */
+const contrasts = (page: Page) =>
+	page.evaluate(() => {
+		type Rgb = readonly [number, number, number];
+		type Rgba = readonly [number, number, number, number];
+		const parse = (text: string): Rgba => {
+			const [r, g, b, a = 1] = text.match(/[\d.]+/g)?.map(Number) ?? [];
+			if (!/^rgba?\(/.test(text) || b === undefined)
+				throw new Error(`unknown color ${text}`);
+			return [r ?? 0, g ?? 0, b, a];
+		};
+		const over = ([r, g, b, a]: Rgba, base: Rgb): Rgb => [
+			a * r + (1 - a) * base[0],
+			a * g + (1 - a) * base[1],
+			a * b + (1 - a) * base[2],
+		];
+		const linear = (value: number) => {
+			const c = value / 255;
+			return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+		};
+		const luminance = ([r, g, b]: Rgb) =>
+			0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+		return [...document.querySelectorAll("button")].map((button) => {
+			const layers: Rgba[] = [];
+			for (
+				let node: Element | null = button;
+				node !== null && layers.at(-1)?.[3] !== 1;
+				node = node.parentElement
+			) {
+				const layer = parse(getComputedStyle(node).backgroundColor);
+				if (layer[3] > 0) layers.push(layer);
+			}
+			const back = layers.reduceRight<Rgb>(
+				(base, top) => over(top, base),
+				[255, 255, 255],
+			);
+			const text = luminance(over(parse(getComputedStyle(button).color), back));
+			const ground = luminance(back);
+			const ratio =
+				(Math.max(text, ground) + 0.05) / (Math.min(text, ground) + 0.05);
+			return {
+				button: button.id || button.textContent?.trim() || button.outerHTML,
+				ratio: Math.round(ratio * 100) / 100,
+			};
+		});
+	});
+
+for (const scheme of ["light", "dark"] as const)
+	test(`every button's text is readable in the ${scheme} theme`, async ({
+		page,
+	}) => {
+		await page.emulateMedia({ colorScheme: scheme });
+		await page.goto("/");
+		const all = await contrasts(page);
+		expect(all.length).toBeGreaterThan(5);
+		expect(all.filter(({ ratio }) => ratio < 4.5)).toEqual([]);
+	});
