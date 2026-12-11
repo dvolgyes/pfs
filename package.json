@@ -31,6 +31,8 @@
 	"dependencies": {
 		"@noble/secp256k1": "3.3.0",
 		"@trystero-p2p/core": "0.27.0",
+		"@webrtc-node/webrtc": "0.3.3",
+		"barcode-detector": "3.2.5",
 		"mqtt": "5.17.0",
 		"werift": "0.29.3"
 	}
