@@ -12,7 +12,12 @@ import { open, type Peer, type Session } from "../../src/p2p/session.ts";
 import { RelayHub } from "../relay-hub/hub.ts";
 
 const wait = 20_000;
-const offer: Control = { type: "offer", name: "a.txt", bytes: 1 };
+const offer: Control = {
+	type: "offer",
+	name: "a.txt",
+	bytes: 1,
+	digest: false,
+};
 const polyfill = await backends["webrtc-node"]();
 
 interface Side {

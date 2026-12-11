@@ -10,6 +10,8 @@ export const version = 1;
 export const limits = {
 	/** Longest file name, in UTF-16 code units. */
 	name: 255,
+	/** Longest sender name, in UTF-16 code units. */
+	from: 64,
 	reason: 200,
 	/** Longest text message on the data channel, in characters. */
 	text: 1024,
@@ -19,19 +21,56 @@ export const limits = {
 
 export type Role = "sender" | "receiver";
 
+/**
+ * `offer` goes to each receiver the sender pairs with; only the first one carries `transfer`, so a receiver that
+ * pairs after a lost connection learns nothing that lets it take over the transfer. A receiver that holds a paused
+ * transfer answers with `resume`, which carries that value and the count its sink has stored.
+ */
+export type Offer = {
+	readonly type: "offer";
+	readonly name: string;
+	readonly bytes: number;
+	readonly digest: boolean;
+	readonly transfer?: string;
+	readonly from?: string;
+};
+
 export type Control =
 	| { readonly type: "hello"; readonly version: number; readonly role: Role }
-	| { readonly type: "offer"; readonly name: string; readonly bytes: number }
+	| Offer
+	| {
+			readonly type: "resume";
+			readonly transfer: string;
+			readonly bytes: number;
+	  }
 	| { readonly type: "accept" | "refuse" | "busy" }
 	| { readonly type: "abort"; readonly reason: string };
 
 export type Data =
-	| { readonly type: "end" | "ack"; readonly bytes: number }
+	| { readonly type: "ack"; readonly bytes: number }
+	| { readonly type: "end"; readonly bytes: number; readonly digest?: string }
 	| {
 			readonly type: "done";
 			readonly bytes: number;
 			readonly complete: boolean;
 	  };
+
+/** A new transfer value: 16 bytes from the platform CSPRNG in base64url. */
+export function transferValue(): string {
+	const bytes = crypto.getRandomValues(new Uint8Array(16));
+	return btoa(String.fromCharCode(...bytes))
+		.replaceAll("+", "-")
+		.replaceAll("/", "_")
+		.replace(/=+$/, "");
+}
+
+function isTransfer(value: unknown): value is string {
+	return typeof value === "string" && /^[A-Za-z0-9_-]{22}$/.test(value);
+}
+
+function isDigest(value: unknown): value is string {
+	return typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
+}
 
 type Fields = Readonly<Record<string, unknown>>;
 
@@ -51,6 +90,22 @@ function text(value: unknown, max: number): value is string {
 	return typeof value === "string" && value.length <= max;
 }
 
+function offer(message: Fields): Offer | undefined {
+	const { name, bytes, digest, transfer, from } = message;
+	if (!text(name, limits.name) || !count(bytes) || typeof digest !== "boolean")
+		return undefined;
+	if (transfer !== undefined && !isTransfer(transfer)) return undefined;
+	if (from !== undefined && !text(from, limits.from)) return undefined;
+	return {
+		type: "offer",
+		name,
+		bytes,
+		digest,
+		...(transfer === undefined ? {} : { transfer }),
+		...(from === undefined ? {} : { from }),
+	};
+}
+
 export function control(value: unknown): Control | undefined {
 	const message = fields(value);
 	switch (message?.type) {
@@ -60,8 +115,14 @@ export function control(value: unknown): Control | undefined {
 				? { type: "hello", version: message.version, role: message.role }
 				: undefined;
 		case "offer":
-			return text(message.name, limits.name) && count(message.bytes)
-				? { type: "offer", name: message.name, bytes: message.bytes }
+			return offer(message);
+		case "resume":
+			return isTransfer(message.transfer) && count(message.bytes)
+				? {
+						type: "resume",
+						transfer: message.transfer,
+						bytes: message.bytes,
+					}
 				: undefined;
 		case "accept":
 		case "refuse":
@@ -88,9 +149,14 @@ export function data(raw: string): Data | undefined {
 	const message = fields(parsed);
 	if (!count(message?.bytes)) return undefined;
 	switch (message.type) {
-		case "end":
 		case "ack":
-			return { type: message.type, bytes: message.bytes };
+			return { type: "ack", bytes: message.bytes };
+		case "end":
+			if (message.digest === undefined)
+				return { type: "end", bytes: message.bytes };
+			return isDigest(message.digest)
+				? { type: "end", bytes: message.bytes, digest: message.digest }
+				: undefined;
 		case "done":
 			return typeof message.complete === "boolean"
 				? { type: "done", bytes: message.bytes, complete: message.complete }
