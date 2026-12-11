@@ -99,6 +99,10 @@ test("invalid control messages are refused", () => {
 
 test("data channel text messages are parsed and checked", () => {
 	assert.deepEqual(data('{"type":"end","bytes":5}'), { type: "end", bytes: 5 });
+	assert.deepEqual(
+		data('{"type":"done","bytes":5,"complete":false,"digestMatch":false}'),
+		{ type: "done", bytes: 5, complete: false, digestMatch: false },
+	);
 	const digest = "ab".repeat(32);
 	assert.deepEqual(data(`{"type":"end","bytes":5,"digest":"${digest}"}`), {
 		type: "end",
@@ -118,6 +122,7 @@ test("data channel text messages are parsed and checked", () => {
 		'{"type":"end"}',
 		'{"type":"done","bytes":5}',
 		'{"type":"done","bytes":5,"complete":"yes"}',
+		'{"type":"done","bytes":5,"complete":true,"digestMatch":1}',
 		'{"type":"hello","version":1,"role":"sender"}',
 		'{"type":"end","bytes":5,"digest":"AB"}',
 		`{"type":"end","bytes":5,"digest":"${"AB".repeat(32)}"}`,

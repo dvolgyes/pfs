@@ -53,6 +53,7 @@ export type Data =
 			readonly type: "done";
 			readonly bytes: number;
 			readonly complete: boolean;
+			readonly digestMatch?: boolean;
 	  };
 
 /** A new transfer value: 16 bytes from the platform CSPRNG in base64url. */
@@ -157,10 +158,15 @@ export function data(raw: string): Data | undefined {
 			return isDigest(message.digest)
 				? { type: "end", bytes: message.bytes, digest: message.digest }
 				: undefined;
-		case "done":
-			return typeof message.complete === "boolean"
-				? { type: "done", bytes: message.bytes, complete: message.complete }
+		case "done": {
+			const { complete, digestMatch } = message;
+			if (typeof complete !== "boolean") return undefined;
+			if (digestMatch === undefined)
+				return { type: "done", bytes: message.bytes, complete };
+			return typeof digestMatch === "boolean"
+				? { type: "done", bytes: message.bytes, complete, digestMatch }
 				: undefined;
+		}
 		default:
 			return undefined;
 	}
