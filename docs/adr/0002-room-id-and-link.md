@@ -49,7 +49,12 @@ The canonical string is the upper-case characters without hyphens.
 
 **Phrase.**
 The sender's tool draws 4 or more words from the BIP39 English list (2048 words, 11 bits each, vendored with a pinned hash).
-A reader applies NFKC and lower case, splits on white space and hyphens, refuses a word outside the list, and refuses fewer than 4 words.
+The reader (`src/core/phrase.ts`) tolerates typed input, as the owner required: it removes accents, keeps the letters a to z, and treats every other character as a separator hint.
+It then finds, by dynamic programming, the sequence of list words with the lowest cost, where one edit (insert, delete, change, or swap of two adjacent letters) costs 2, and a word boundary without a separator or a separator inside a word costs 1.
+A word may have one edit, or two if it has more than 4 letters.
+Two different word sequences with the same lowest cost are refused, because a wrong guess gives another room and the receiver then waits without an error.
+The reader also refuses fewer than 4 or more than 24 words, and more than 240 letters.
+The CLI and the page show the words that were read before they connect.
 The ID is `PBKDF2-SHA256(words joined by one space, salt "peer-file-send|phrase|v1", 600,000 iterations)`, 128 bits, in the text form above.
 The link and the QR code carry this ID, not the words.
 Free text is not accepted as a phrase, because its entropy is unknown.
@@ -84,7 +89,11 @@ The fragment is not sent to the web server.
 
 - The check bits detect typing errors; they are not a security control.
   A random wrong 128-bit code passes them with a probability of 1 in 4096.
-- A phrase has no check word: a wrong word from the list gives another ID, and the receiver waits without a peer.
+- A phrase has no check word: a typo that gives another list word gives another ID, and the receiver waits without a peer.
+  Measured on 2026-12-11 with one random edit in one word of 1000 random 4-word phrases: with spaces, 809 read correctly, 185 were refused and 6 read wrongly; without spaces, 792, 200 and 8.
+  Every wrong reading came from a typo that made other list words, for example "chat" typed as "hat", or "endorse" as "endhorse".
+  The same check without typos read 300 of 300 unspaced phrases correctly.
+- The reader takes about 0.1 s for 4 words and 0.7 s for 24 words on one desktop core, because it compares each letter position with all 2048 words.
 - A person who sees the ID, the phrase or the link, for example in a chat history or on a shared screen, can receive the file.
   The sender is not authenticated to the receiver.
 - The room name and the password both derive from the ID, so a compromise of the ID compromises both.

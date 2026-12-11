@@ -1,6 +1,6 @@
 /** Room ID, its text form, the derived room name and the link (ADR 0002). */
 
-import { words } from "../vendor/bip39.ts";
+import { read } from "./phrase.ts";
 
 export type Parsed =
 	| { readonly ok: true; readonly id: string }
@@ -12,11 +12,7 @@ export const appId = "github.com/dvolgyes/peer-file-send";
 export const sizes = [64, 96, 128] as const;
 export type Bits = (typeof sizes)[number];
 
-/** The fewest words in a phrase. */
-export const minWords = 4;
-
 const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
-const known: ReadonlySet<string> = new Set(words);
 const lengths: Readonly<Record<Bits, number>> = {
 	64: 16,
 	96: 22,
@@ -86,40 +82,13 @@ export async function create(bits: Bits = 128): Promise<string> {
 }
 
 /**
- * A new phrase of BIP39 words. Each word carries 11 bits, so the 4-word minimum gives 44 bits; with the slow room
- * derivation that is about 63 bits of search work.
- */
-export function phrase(count = minWords): string {
-	if (!Number.isInteger(count) || count < minWords)
-		throw new RangeError(`a phrase needs at least ${minWords} words`);
-	return Array.from(
-		crypto.getRandomValues(new Uint16Array(count)),
-		(value) => words[value & 2047],
-	).join(" ");
-}
-
-/**
- * The 128-bit ID of a phrase: PBKDF2-SHA256 of its BIP39 words after NFKC and lower case, joined by single spaces,
- * so that both people get the same ID from the same spoken words.
+ * The 128-bit ID of a phrase: PBKDF2-SHA256 of the list words that `read` finds, joined by single spaces, so that
+ * both people get the same ID from the same spoken words.
  */
 export async function fromPhrase(text: string): Promise<Parsed> {
-	const parts = text
-		.normalize("NFKC")
-		.toLowerCase()
-		.split(/[\s-]+/)
-		.filter((part) => part !== "");
-	const wrong = parts.findIndex((part) => !known.has(part));
-	if (wrong >= 0)
-		return {
-			ok: false,
-			error: `Word ${wrong + 1} is not in the word list.`,
-		};
-	if (parts.length < minWords)
-		return {
-			ok: false,
-			error: `The phrase has ${parts.length} words; it needs at least ${minWords}.`,
-		};
-	const secret = encoder.encode(parts.join(" "));
+	const found = read(text);
+	if (!found.ok) return found;
+	const secret = encoder.encode(found.words.join(" "));
 	return {
 		ok: true,
 		id: await toText(await pbkdf2(secret, "peer-file-send|phrase|v1", 128)),

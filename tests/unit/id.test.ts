@@ -9,11 +9,9 @@ import {
 	group,
 	link,
 	parse,
-	phrase,
 	roomName,
 	sizes,
 } from "../../src/core/id.ts";
-import { words } from "../../src/vendor/bip39.ts";
 
 const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 const chars = { 32: 9, 64: 16, 96: 22, 128: 28 } as const;
@@ -132,23 +130,6 @@ test("the room name is a slow PBKDF2 derivation of the ID bytes and size", async
 	);
 });
 
-test("a generated phrase has list words and reads back", async () => {
-	for (const count of [4, 6]) {
-		const seen = new Set<string>();
-		for (let index = 0; index < 20; index++) {
-			const text = phrase(count);
-			const parts = text.split(" ");
-			assert.equal(parts.length, count);
-			for (const word of parts) assert.ok(words.includes(word), word);
-			assert.equal((await fromPhrase(text)).ok, true);
-			seen.add(text);
-		}
-		assert.equal(seen.size, 20);
-	}
-	assert.equal(phrase().split(" ").length, 4);
-	assert.throws(() => phrase(3));
-});
-
 test("a phrase gives a 128-bit ID after normalization", async () => {
 	const expected = encode(
 		pbkdf2Sync(
@@ -163,6 +144,7 @@ test("a phrase gives a 128-bit ID after normalization", async () => {
 		"abandon ability able about",
 		"  Abandon\tABILITY - able \n about ",
 		"ａｂａｎｄｏｎ ability able about",
+		"abandonabilty able aboot",
 	];
 	for (const text of same)
 		assert.deepEqual(await fromPhrase(text), { ok: true, id: expected }, text);
@@ -170,13 +152,7 @@ test("a phrase gives a 128-bit ID after normalization", async () => {
 		ok: true,
 		id: expected,
 	});
-	const refused = [
-		" \n",
-		"abandon ability able",
-		"abandon ability able aboot",
-		"abandon ability able about\u0000",
-		"correct horse battery staple!",
-	];
+	const refused = [" \n", "abandon ability able", "qattle ability able about"];
 	for (const text of refused) {
 		const parsed = await fromPhrase(text);
 		assert.equal(parsed.ok, false, JSON.stringify(text));
