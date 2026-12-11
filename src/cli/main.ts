@@ -1,10 +1,30 @@
 #!/usr/bin/env node
-const usage = `Usage:
-  peer-file-send send PATH... [--room ID] [--from NAME] [--digest]
-  peer-file-send receive ID [-o DIR] [--yes --max-bytes N]
+import { misused } from "./options.ts";
+import { receive } from "./receive.ts";
+import { send } from "./send.ts";
 
-The commands are not implemented yet.
+const usage = `Usage:
+  peer-file-send send FILE [--bits 64|96|128 | --words N] [--from NAME] [--digest]
+  peer-file-send receive CODE|LINK|"WORDS" [-o DIR] [--yes --max-bytes N]
+
+Both commands also take:
+  --backend webrtc-node|werift   the WebRTC library (default webrtc-node)
+  --relay KIND=URL               a signaling relay, KIND tracker, nostr or mqtt; repeat it; replaces the defaults
+  --stun URLS|none               the STUN servers
 `;
 
-process.stderr.write(usage);
-process.exitCode = 2;
+const commands = { send, receive } as const;
+
+const [name, ...args] = process.argv.slice(2);
+const command = Object.hasOwn(commands, name ?? "")
+	? commands[name as keyof typeof commands]
+	: undefined;
+const result =
+	command === undefined
+		? { misuse: name === undefined ? "" : `Unknown command: ${name}` }
+		: await command(args);
+if (misused(result)) {
+	if (result.misuse !== "") process.stderr.write(`${result.misuse}\n\n`);
+	process.stderr.write(usage);
+	process.exitCode = 2;
+} else process.exitCode = result;
