@@ -1,50 +1,65 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
+import { createHash, pbkdf2Sync } from "node:crypto";
 import { test } from "node:test";
 import {
+	bitsOf,
 	create,
 	fromLink,
+	fromPhrase,
 	group,
 	link,
 	parse,
+	phrase,
 	roomName,
+	sizes,
 } from "../../src/core/id.ts";
+import { words } from "../../src/vendor/bip39.ts";
 
 const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+const chars = { 32: 9, 64: 16, 96: 22, 128: 28 } as const;
 
 function encode(bytes: Uint8Array): string {
-	const check = createHash("sha256")
+	const length = chars[(bytes.length * 8) as keyof typeof chars];
+	const check = length * 5 - bytes.length * 8;
+	const hash = createHash("sha256")
 		.update("peer-file-send|id-check|v1")
 		.update(bytes)
 		.digest();
 	let bits = 0n;
 	for (const byte of bytes) bits = (bits << 8n) | BigInt(byte);
 	bits =
-		(bits << 12n) | BigInt(((check[0] ?? 0) << 4) | ((check[1] ?? 0) >> 4));
+		(bits << BigInt(check)) |
+		(BigInt(hash.readUInt32BE(0)) >> BigInt(32 - check));
 	let text = "";
-	for (let index = 27; index >= 0; index--)
+	for (let index = length - 1; index >= 0; index--)
 		text += alphabet[Number((bits >> BigInt(index * 5)) & 31n)];
 	return text;
 }
 
 const zero = encode(new Uint8Array(16));
 
-test("a created ID is 28 alphabet characters and parses back", async () => {
-	const ids = new Set<string>();
-	for (let index = 0; index < 50; index++) {
-		const id = await create();
-		assert.match(id, /^[0-9A-HJKMNP-TV-Z]{28}$/);
-		const parsed = await parse(id);
-		assert.deepEqual(parsed, { ok: true, id });
-		ids.add(id);
+test("a created ID has the length of its size and parses back", async () => {
+	assert.deepEqual(sizes, [64, 96, 128]);
+	for (const bits of sizes) {
+		const ids = new Set<string>();
+		for (let index = 0; index < 30; index++) {
+			const id = await create(bits);
+			assert.match(id, /^[0-9A-HJKMNP-TV-Z]+$/);
+			assert.equal(id.length, chars[bits]);
+			assert.equal(bitsOf(id), bits);
+			assert.deepEqual(await parse(id), { ok: true, id });
+			ids.add(id);
+		}
+		assert.equal(ids.size, 30);
 	}
-	assert.equal(ids.size, 50);
+	assert.equal((await create()).length, 28);
 });
 
-test("the check bits follow ADR 0002", async () => {
-	const parsed = await parse(zero);
-	assert.equal(parsed.ok, true);
-	assert.equal(zero.slice(0, 25), "0".repeat(25));
+test("the check bits follow ADR 0002 for every size", async () => {
+	for (const bits of sizes) {
+		const id = encode(Uint8Array.from({ length: bits / 8 }, (_, i) => i * 37));
+		assert.deepEqual(await parse(id), { ok: true, id });
+	}
 });
 
 test("the reader accepts groups, lower case, white space and look-alike letters", async () => {
@@ -67,14 +82,19 @@ test("the reader accepts groups, lower case, white space and look-alike letters"
 });
 
 test("the reader refuses wrong length, foreign characters and wrong check bits", async () => {
-	const last = zero.at(-1) === "0" ? "1" : "0";
+	const short = encode(new Uint8Array(8));
+	const flip = (id: string) =>
+		`${id.slice(0, -1)}${id.at(-1) === "0" ? "1" : "0"}`;
 	const cases = [
 		"",
 		zero.slice(1),
 		`${zero}0`,
+		"0".repeat(10),
 		`${zero.slice(0, 27)}U`,
 		`${zero.slice(0, 27)}!`,
-		`${zero.slice(0, 27)}${last}`,
+		flip(zero),
+		flip(short),
+		encode(new Uint8Array(4)),
 		`${zero.slice(0, 26)}\u001b${zero.slice(27)}`,
 	];
 	for (const text of cases) {
@@ -84,19 +104,84 @@ test("the reader refuses wrong length, foreign characters and wrong check bits",
 	}
 });
 
-test("group writes seven groups of four", () => {
+test("group writes groups of four", () => {
 	assert.match(group(zero), /^([0-9A-Z]{4}-){6}[0-9A-Z]{4}$/);
 	assert.equal(group(zero).replaceAll("-", ""), zero);
+	assert.match(
+		group(encode(new Uint8Array(8))),
+		/^([0-9A-Z]{4}-){3}[0-9A-Z]{4}$/,
+	);
 });
 
-test("the room name is the first 22 base64url characters of the derivation", async () => {
-	const expected = createHash("sha256")
-		.update("peer-file-send|room|v1|")
-		.update(new Uint8Array(16))
-		.digest("base64url")
+test("the room name is a slow PBKDF2 derivation of the ID bytes and size", async () => {
+	const expected = pbkdf2Sync(
+		new Uint8Array(16),
+		"peer-file-send|room|v1|128",
+		600_000,
+		32,
+		"sha256",
+	)
+		.toString("base64url")
 		.slice(0, 22);
 	assert.equal(await roomName(zero), expected);
-	assert.notEqual(await roomName(await create()), expected);
+	const prefix = Uint8Array.from({ length: 8 }, (_, i) => i + 1);
+	const padded = Uint8Array.from({ length: 12 }, (_, i) => (i < 8 ? i + 1 : 0));
+	assert.notEqual(
+		await roomName(encode(prefix)),
+		await roomName(encode(padded)),
+	);
+});
+
+test("a generated phrase has list words and reads back", async () => {
+	for (const count of [4, 6]) {
+		const seen = new Set<string>();
+		for (let index = 0; index < 20; index++) {
+			const text = phrase(count);
+			const parts = text.split(" ");
+			assert.equal(parts.length, count);
+			for (const word of parts) assert.ok(words.includes(word), word);
+			assert.equal((await fromPhrase(text)).ok, true);
+			seen.add(text);
+		}
+		assert.equal(seen.size, 20);
+	}
+	assert.equal(phrase().split(" ").length, 4);
+	assert.throws(() => phrase(3));
+});
+
+test("a phrase gives a 128-bit ID after normalization", async () => {
+	const expected = encode(
+		pbkdf2Sync(
+			"abandon ability able about",
+			"peer-file-send|phrase|v1",
+			600_000,
+			16,
+			"sha256",
+		),
+	);
+	const same = [
+		"abandon ability able about",
+		"  Abandon\tABILITY - able \n about ",
+		"ａｂａｎｄｏｎ ability able about",
+	];
+	for (const text of same)
+		assert.deepEqual(await fromPhrase(text), { ok: true, id: expected }, text);
+	assert.notDeepEqual(await fromPhrase("abandon ability able above"), {
+		ok: true,
+		id: expected,
+	});
+	const refused = [
+		" \n",
+		"abandon ability able",
+		"abandon ability able aboot",
+		"abandon ability able about\u0000",
+		"correct horse battery staple!",
+	];
+	for (const text of refused) {
+		const parsed = await fromPhrase(text);
+		assert.equal(parsed.ok, false, JSON.stringify(text));
+		assert.ok(!parsed.ok && parsed.error.length > 0);
+	}
 });
 
 test("a link carries the ID in the fragment and reads back", async () => {

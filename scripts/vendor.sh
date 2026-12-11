@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # Writes src/vendor/ from pinned upstream sources and refuses any input whose SHA-256 differs from the pin.
 # Patches: each Trystero adapter exports its adapter object instead of a finished joinRoom (ADR 0001), the MQTT
-# adapter uses native timers (ADR 0004), and qrcodegen.ts becomes an ES module without type checking.
+# adapter uses native timers (ADR 0004), qrcodegen.ts becomes an ES module without type checking, and the BIP39
+# word list becomes a TypeScript array.
 set -euo pipefail
 
 trystero=0.27.0
 qr_rev=9a217d443937f60cc56c1458c39a211d7f2d3af5
+bip_rev=ce1862ac6bcffa1dd20aad858380e51e66e949ea
 declare -A pins=(
 	[torrent/index.mjs]=592e396cb31577bf4419c06b6e1f19efc1679290f0a28200974e8b9d14e6b593
 	[nostr/index.mjs]=013277d10dcb222bb77f37b9a81db2b12ce6d3b10bb7703ca7f68fff4efeab4b
@@ -13,6 +15,7 @@ declare -A pins=(
 	[mqtt/index.mjs]=cf8e1418898d1a96c39be8fcf7c63539075d021f4dff72be905706d740b43f80
 	[core/topic-strategy.mjs]=$(sha256sum node_modules/@trystero-p2p/core/dist/topic-strategy.mjs | cut -d' ' -f1)
 	[qrcodegen.ts]=239c01a99206650266402e8fe5dd34739e7d4e7190df215412fa0d3e2365afa2
+	[bip39/english.txt]=2f5eed53a4727b4bf8880d8f3f199efc90e58503646d9ff8eff3a2ed3b24dbda
 )
 
 unset CDPATH
@@ -97,4 +100,18 @@ replace "$out/qrcodegen.ts" '"use strict";' ''
 replace "$out/qrcodegen.ts" 'namespace qrcodegen {' 'export namespace qrcodegen {'
 replace "$out/qrcodegen.ts" 'namespace qrcodegen.QrCode {' 'export namespace qrcodegen.QrCode {'
 replace "$out/qrcodegen.ts" 'namespace qrcodegen.QrSegment {' 'export namespace qrcodegen.QrSegment {'
+
+curl -fsS -A "vendor-script" -o "$tmp/english.txt" \
+	"https://raw.githubusercontent.com/bitcoin/bips/$bip_rev/bip-0039/english.txt"
+check "$tmp/english.txt" bip39/english.txt
+[ "$(grep -cxE '[a-z]{3,8}' "$tmp/english.txt")" -eq 2048 ] || {
+	echo "the word list does not have 2048 lower-case words" >&2
+	exit 1
+}
+{
+	echo "/** The BIP39 English word list (MIT licence, bitcoin/bips $bip_rev). */"
+	echo "export const words: readonly string[] = ["
+	sed 's/.*/\t"&",/' "$tmp/english.txt"
+	echo "];"
+} >"$out/bip39.ts"
 echo "vendored files written to $out" >&2
