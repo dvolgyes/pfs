@@ -109,6 +109,7 @@ The fragment is not sent to the web server.
 - With spaces and one edit, a wrong reading would need another sequence of list words that matches the text exactly, because the true reading costs 2 and the margin is 2; no list word is one edit from another, and a split or a join costs a separator, so none exists.
   Without spaces this argument does not hold, and only the measurement supports it: a second run of 5000 phrases per form with one edit gave no wrong reading (spaced 4355 correct and 645 refused, joined 4264 and 736, mixed 4311 and 689).
 - The list costs 0.3 bits per word against the full list: 4 words give about 62.8 bits of search work instead of 64.
+  The owner accepted this shortfall on 2026-12-11 and kept 4 words as the minimum.
 - The reader takes about 0.1 s for 4 words and 0.7 s for 24 words on one desktop core, because it compares each letter position with every list word.
 - A person who sees the ID, the phrase or the link, for example in a chat history or on a shared screen, can receive the file.
   The sender is not authenticated to the receiver.

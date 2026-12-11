@@ -88,6 +88,14 @@ cat >"$t/shim.mjs" <<'EOF'
 /** Trystero's `createStrategy` as the identity, so that an adapter module exports its adapter object. */
 export const createStrategy = (adapter) => adapter;
 EOF
+for kind in torrent nostr mqtt; do
+	cat >"$t/$kind.d.mts" <<'EOF'
+import type { StrategyAdapter } from "@trystero-p2p/core";
+
+/** The adapter object: scripts/vendor.sh makes `createStrategy` the identity (ADR 0001). */
+export declare const joinRoom: StrategyAdapter<object>;
+EOF
+done
 
 curl -fsS -A "vendor-script" -o "$tmp/qrcodegen.ts" \
 	"https://raw.githubusercontent.com/nayuki/QR-Code-generator/$qr_rev/typescript-javascript/qrcodegen.ts"

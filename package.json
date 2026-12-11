@@ -13,12 +13,13 @@
 	},
 	"scripts": {
 		"clean": "rm -rf dist",
-		"build": "npm run --silent clean && tsc -p tsconfig.json && node scripts/web.mjs",
+		"build": "npm run --silent clean && tsc -p tsconfig.json && mkdir -p dist/src/vendor/trystero && cp src/vendor/trystero/*.mjs src/vendor/trystero/LICENSE dist/src/vendor/trystero/ && node scripts/web.mjs",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "biome check .",
 		"format": "biome check --write .",
 		"test": "npm run --silent build && node --test \"dist/tests/unit/**/*.test.js\"",
 		"serve": "node scripts/serve.mjs dist/web 4173",
+		"test:e2e": "npm run --silent build && node --test --test-concurrency=1 \"dist/tests/e2e/**/*.test.js\"",
 		"test:browser": "npm run --silent build && playwright test"
 	},
 	"devDependencies": {
