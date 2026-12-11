@@ -367,14 +367,22 @@ h2:focus {
 	text-align: left;
 }
 
-#file-name {
+.offer p {
+	margin: 0 0 1.5rem;
+	text-align: left;
+	overflow-wrap: anywhere;
+}
+
+#file-name,
+#offer-name {
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 	font-weight: 600;
 }
 
-#file-size {
+#file-size,
+#offer-size {
 	flex: none;
 	font-variant-numeric: tabular-nums;
 }
@@ -464,7 +472,7 @@ h2:focus {
 	gap: 0.5rem;
 }
 
-.segments:disabled {
+#size:disabled {
 	opacity: 0.5;
 }
 

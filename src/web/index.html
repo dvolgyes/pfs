@@ -104,11 +104,31 @@
 	</section>
 
 	<section id="connect" hidden>
-		<h2 tabindex="-1">Looking for the sender</h2>
-		<p class="code" id="connect-code"></p>
-		<ol class="words" id="connect-words" hidden></ol>
-		<p class="status" role="status"><span class="pulse" aria-hidden="true"></span>Keep this page open. You can check the file before it is saved.</p>
-		<button class="quiet" type="button" data-go="home">Cancel</button>
+		<h2 tabindex="-1" id="connect-title">Looking for the sender</h2>
+		<div id="room">
+			<p class="code" id="connect-code"></p>
+			<ol class="words" id="connect-words" hidden></ol>
+		</div>
+		<div class="ticket-shadow" id="offer" hidden>
+			<figure class="ticket offer">
+				<p id="offer-from"></p>
+				<figcaption class="stub">
+					<span id="offer-name"></span>
+					<span id="offer-size"></span>
+				</figcaption>
+			</figure>
+		</div>
+		<div class="pair" id="choice" hidden>
+			<button class="primary" type="button" id="accept">Accept</button>
+			<button type="button" id="refuse">Refuse</button>
+		</div>
+		<div class="transfer">
+			<p class="status" id="receive-status" role="status"><span class="pulse" aria-hidden="true"></span>Keep this page open. You can check the file before it is saved.</p>
+			<progress class="gauge" id="receive-progress" aria-label="Received" hidden></progress>
+			<p class="meter" id="receive-meter"></p>
+		</div>
+		<button class="primary" type="button" id="save" hidden>Save the file</button>
+		<button class="quiet" id="connect-close" type="button" data-go="home">Cancel</button>
 	</section>
 </main>
 <noscript><p class="lede">This page needs JavaScript to make the direct connection.</p></noscript>

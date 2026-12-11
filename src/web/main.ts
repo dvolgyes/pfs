@@ -17,9 +17,18 @@ import { check } from "../core/name.ts";
 import { create as phrase } from "../core/phrase.ts";
 import { encode, path } from "../core/qr.ts";
 import { defaults, stun } from "../p2p/config.ts";
+import { type Fetch, fetch, type Shown as Offer } from "../p2p/receiver.ts";
 import { type Serve, serve } from "../p2p/sender.ts";
 import { offered } from "./files.ts";
 import { report, reset, type View as Shown, size } from "./progress.ts";
+import {
+	chosen,
+	type Picker,
+	type Staged,
+	space,
+	staged,
+	sweep,
+} from "./save.ts";
 import { type Choice, choose, follow, saved, storage } from "./theme.ts";
 
 type View = "home" | "send" | "receive" | "scan" | "connect";
@@ -47,6 +56,12 @@ function fill(list: HTMLOListElement, words?: readonly string[]): void {
 	);
 }
 
+/** The browser's save dialog, where it has one. */
+function dialog(): Picker | undefined {
+	const open = (window as { showSaveFilePicker?: Picker }).showSaveFilePicker;
+	return typeof open === "function" ? open.bind(window) : undefined;
+}
+
 function start(): void {
 	const root = document.documentElement;
 	const store = storage();
@@ -64,7 +79,25 @@ function start(): void {
 		bar: byId("send-progress"),
 		meter: byId("send-meter"),
 	};
+	const title = byId("connect-title");
+	const choice = byId("choice");
+	const exit = byId<HTMLButtonElement>("connect-close");
+	const save = byId<HTMLButtonElement>("save");
+	const receiving: Shown = {
+		status: byId("receive-status"),
+		bar: byId("receive-progress"),
+		meter: byId("receive-meter"),
+	};
 	let file: File | undefined;
+	let room: string | undefined;
+	let fetches = 0;
+	let fetching: Fetch | undefined;
+	let answer:
+		| ((yes: boolean, handle?: FileSystemFileHandle) => void)
+		| undefined;
+	let kept: Staged | undefined;
+	let url: string | undefined;
+	let wanted = "";
 	let address = "";
 	let render = 0;
 	let typed = 0;
@@ -118,11 +151,140 @@ function start(): void {
 		});
 	}
 
+	/** Ends the current receive; the copy in the page storage goes once the transfer has stopped. */
+	function leave(): void {
+		fetches++;
+		answer?.(false);
+		const copy = kept;
+		kept = undefined;
+		if (url !== undefined) URL.revokeObjectURL(url);
+		url = undefined;
+		save.hidden = true;
+		void (
+			fetching?.cancel("The receiver stopped the transfer.") ??
+			Promise.resolve()
+		)
+			.then(() => copy?.remove())
+			.then((fault) => {
+				if (fault) console.warn(fault.error);
+			});
+		fetching = undefined;
+	}
+
+	function present(offer: Offer): void {
+		title.textContent = "Accept this file?";
+		byId("room").hidden = true;
+		byId("offer").hidden = false;
+		byId("offer-from").textContent =
+			offer.from === undefined
+				? "The sender gave no name."
+				: `From “${offer.from}” (not verified)`;
+		wanted = offer.name;
+		const name = byId("offer-name");
+		name.textContent = offer.name;
+		name.title = offer.name;
+		byId("offer-size").textContent = size(offer.bytes);
+	}
+
+	/**
+	 * Waits for the sender in the room of `id` and shows its offer. Without a save dialog the file goes to the page
+	 * storage first, so an offer larger than the free quota is refused before the user is asked.
+	 */
+	function listen(id: string): void {
+		leave();
+		const mine = fetches;
+		room = id;
+		let handle: FileSystemFileHandle | undefined;
+		let refused = false;
+		let limit: string | undefined;
+		title.textContent = "Looking for the sender";
+		byId("room").hidden = false;
+		byId("offer").hidden = true;
+		choice.hidden = true;
+		exit.textContent = "Cancel";
+		reset(
+			receiving,
+			"Keep this page open. You can check the file before it is saved.",
+		);
+		const shown = report(receiving);
+		void fetch({
+			join: { id, relays: defaults, stun },
+			report: shown,
+			async decide(offer) {
+				present(offer);
+				const free = dialog() === undefined ? await space() : undefined;
+				if (free !== undefined && offer.bytes > free) {
+					limit = `The file needs ${size(offer.bytes)}, and this browser lets the page store ${size(free)} more. Receive it with the command-line tool or in a Chromium browser.`;
+					return false;
+				}
+				shown.status("Check the name and the size, then accept or refuse.");
+				choice.hidden = false;
+				return new Promise<boolean>((resolve) => {
+					const reply = (yes: boolean, picked?: FileSystemFileHandle) => {
+						if (answer === reply) answer = undefined;
+						handle = picked;
+						refused = !yes;
+						if (mine === fetches) choice.hidden = true;
+						resolve(yes);
+					};
+					answer = reply;
+				});
+			},
+			async create(offer) {
+				const made =
+					handle === undefined
+						? await staged(offer.name)
+						: await chosen(handle);
+				if ("error" in made) return made;
+				const store = "store" in made ? made.store : made;
+				if (mine !== fetches) {
+					await store.discard();
+					return { error: "The receiver stopped the transfer." };
+				}
+				if ("store" in made) kept = made;
+				return store;
+			},
+		}).then(async (started) => {
+			if (mine !== fetches) {
+				await started.cancel("The receiver stopped the transfer.");
+				return;
+			}
+			fetching = started;
+			const outcome = await started.outcome;
+			if (mine !== fetches) return;
+			fetching = undefined;
+			exit.textContent = "Done";
+			if (!outcome.ok) {
+				if (refused) shown.settle("Refused.");
+				else shown.problem(limit ?? outcome.error);
+				return;
+			}
+			title.textContent = "Received";
+			if (kept === undefined) {
+				shown.settle(`Saved as ${outcome.saved}.`);
+				return;
+			}
+			const copy = await kept.file();
+			if (mine !== fetches) return;
+			if ("error" in copy) {
+				shown.problem(copy.error);
+				return;
+			}
+			url = URL.createObjectURL(copy);
+			wanted = outcome.saved;
+			save.hidden = false;
+			shown.settle(
+				"Received. Save the file to keep it: the page deletes its copy when you leave this screen.",
+			);
+		});
+	}
+
 	/** Shows one screen; "replace" keeps a link arrival from adding a history entry that Back would return to. */
 	function show(view: View, entry: "push" | "replace" | "keep" = "push"): void {
 		stop?.();
 		stop = undefined;
 		if (view !== "send") quit();
+		if (view !== "connect") leave();
 		for (const name of views) byId(name).hidden = name !== view;
 		if (entry === "replace") history.replaceState({ view }, "");
 		else if (entry === "push" && history.state?.view !== view)
@@ -144,6 +306,7 @@ function start(): void {
 		code.textContent = group(id);
 		code.hidden = words !== undefined;
 		fill(byId("connect-words"), words);
+		listen(id);
 		show("connect", entry);
 	}
 
@@ -382,13 +545,54 @@ function start(): void {
 		void receive();
 	});
 
+	const accept = byId<HTMLButtonElement>("accept");
+	const refuse = byId<HTMLButtonElement>("refuse");
+	const wait = (busy: boolean) => {
+		accept.disabled = busy;
+		refuse.disabled = busy;
+	};
+	accept.addEventListener("click", () => {
+		const reply = answer;
+		const open = dialog();
+		if (reply === undefined) return;
+		if (open === undefined) return reply(true);
+		wait(true);
+		open({ suggestedName: wanted }).then(
+			(handle) => {
+				wait(false);
+				reply(true, handle);
+			},
+			(error: unknown) => {
+				wait(false);
+				if (error instanceof DOMException && error.name === "AbortError")
+					return;
+				receiving.status.lastChild?.replaceWith(
+					`The save dialog failed (${error instanceof Error ? error.name : "unknown error"}). Try again, or refuse.`,
+				);
+			},
+		);
+	});
+	refuse.addEventListener("click", () => answer?.(false));
+	save.addEventListener("click", () => {
+		if (url === undefined) return;
+		const anchor = document.createElement("a");
+		anchor.href = url;
+		anchor.download = wanted;
+		anchor.click();
+	});
+	void sweep().then((fault) => {
+		if (fault) console.warn(fault.error);
+	});
+
 	addEventListener("popstate", (event) => {
 		const view = event.state?.view;
-		show(
-			isView(view) && (view !== "send" || file !== undefined) ? view : "home",
-			"keep",
-		);
+		const ready =
+			isView(view) &&
+			(view !== "send" || file !== undefined) &&
+			(view !== "connect" || room !== undefined);
+		show(ready ? view : "home", "keep");
 		if (view === "send" && file !== undefined) void ticket();
+		if (view === "connect" && room !== undefined) listen(room);
 	});
 	addEventListener("hashchange", () => void arrive());
 	history.replaceState({ view: "home" }, "");
