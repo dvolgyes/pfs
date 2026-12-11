@@ -13,8 +13,13 @@ import {
 	sizes,
 	understand,
 } from "../core/id.ts";
+import { check } from "../core/name.ts";
 import { create as phrase } from "../core/phrase.ts";
 import { encode, path } from "../core/qr.ts";
+import { defaults, stun } from "../p2p/config.ts";
+import { type Serve, serve } from "../p2p/sender.ts";
+import { offered } from "./files.ts";
+import { report, reset, type View as Shown, size } from "./progress.ts";
 import { type Choice, choose, follow, saved, storage } from "./theme.ts";
 
 type View = "home" | "send" | "receive" | "scan" | "connect";
@@ -29,21 +34,6 @@ function byId<T extends HTMLElement>(id: string): T {
 
 function isView(value: unknown): value is View {
 	return views.includes(value as View);
-}
-
-/** A byte count for people: 1 decimal place from kB on. */
-function size(bytes: number): string {
-	const units = ["byte", "kilobyte", "megabyte", "gigabyte", "terabyte"];
-	const step = Math.min(
-		units.length - 1,
-		Math.max(0, Math.floor(Math.log10(Math.max(bytes, 1)) / 3)),
-	);
-	return new Intl.NumberFormat(undefined, {
-		style: "unit",
-		unit: units[step],
-		unitDisplay: "short",
-		maximumFractionDigits: step === 0 ? 0 : 1,
-	}).format(bytes / 1000 ** step);
 }
 
 function fill(list: HTMLOListElement, words?: readonly string[]): void {
@@ -67,17 +57,72 @@ function start(): void {
 	const submit = byId<HTMLFormElement>("entry").querySelector("button");
 	const copy = byId<HTMLButtonElement>("copy");
 	const share = byId<HTMLButtonElement>("share");
-	let files: readonly File[] = [];
+	const code = byId<HTMLFieldSetElement>("size");
+	const close = byId<HTMLButtonElement>("send-close");
+	const sending: Shown = {
+		status: byId("send-status"),
+		bar: byId("send-progress"),
+		meter: byId("send-meter"),
+	};
+	let file: File | undefined;
 	let address = "";
 	let render = 0;
 	let typed = 0;
+	let offers = 0;
 	let tried = false;
 	let stop: (() => void) | undefined;
+	let serving: Serve | undefined;
+
+	/** Ends the current offer, also one that is still joining the room. */
+	function quit(): void {
+		offers++;
+		void serving?.cancel("The sender stopped the transfer.");
+		serving = undefined;
+	}
+
+	/** Offers the picked file in the room of `id`; a receiver that joins fixes the code. */
+	function offer(id: string): void {
+		quit();
+		const mine = offers;
+		code.disabled = false;
+		close.textContent = "Cancel";
+		reset(sending, "Waiting for the receiver.");
+		const shown = report(sending);
+		if (file === undefined) return;
+		const named = check(file.name);
+		if (!named.ok) {
+			shown.problem(named.error);
+			return;
+		}
+		void serve({
+			join: { id, relays: defaults, stun },
+			file: offered(file, named.name),
+			digest: false,
+			report: {
+				...shown,
+				status(text) {
+					code.disabled = true;
+					shown.status(text);
+				},
+			},
+		}).then(async (started) => {
+			if (mine !== offers)
+				return void started.cancel("The sender stopped the transfer.");
+			serving = started;
+			const outcome = await started.outcome;
+			if (mine !== offers) return;
+			serving = undefined;
+			close.textContent = "Done";
+			if (outcome.ok) shown.settle("Sent.");
+			else shown.problem(outcome.error);
+		});
+	}
 
 	/** Shows one screen; "replace" keeps a link arrival from adding a history entry that Back would return to. */
 	function show(view: View, entry: "push" | "replace" | "keep" = "push"): void {
 		stop?.();
 		stop = undefined;
+		if (view !== "send") quit();
 		for (const name of views) byId(name).hidden = name !== view;
 		if (entry === "replace") history.replaceState({ view }, "");
 		else if (entry === "push" && history.state?.view !== view)
@@ -117,6 +162,7 @@ function start(): void {
 						return found.id;
 					});
 		if (mine !== render) return;
+		offer(id);
 		address = link(location.href, id);
 		const code = encode(address);
 		const qr = byId("qr");
@@ -132,13 +178,14 @@ function start(): void {
 	}
 
 	async function send(picked: readonly File[]): Promise<void> {
-		if (picked.length === 0) return;
-		files = picked;
-		const total = files.reduce((sum, file) => sum + file.size, 0);
-		byId("file-name").textContent =
-			files.length === 1 ? (files[0]?.name ?? "") : `${files.length} files`;
-		byId("file-size").textContent = size(total);
-		byId("file-name").title = files.map((file) => file.name).join("\n");
+		if (picked.length !== 1) {
+			byId("drop-hint").textContent = "Drop one file at a time";
+			return;
+		}
+		file = picked[0];
+		byId("file-name").textContent = file?.name ?? "";
+		byId("file-size").textContent = size(file?.size ?? 0);
+		byId("file-name").title = file?.name ?? "";
 		copy.textContent = "Copy link";
 		await ticket();
 		show("send");
@@ -338,9 +385,10 @@ function start(): void {
 	addEventListener("popstate", (event) => {
 		const view = event.state?.view;
 		show(
-			isView(view) && (view !== "send" || files.length > 0) ? view : "home",
+			isView(view) && (view !== "send" || file !== undefined) ? view : "home",
 			"keep",
 		);
+		if (view === "send" && file !== undefined) void ticket();
 	});
 	addEventListener("hashchange", () => void arrive());
 	history.replaceState({ view: "home" }, "");

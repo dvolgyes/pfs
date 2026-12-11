@@ -43,7 +43,7 @@
 				<span class="hand-stub" id="drop-hint">or drop it here</span>
 			</button>
 		</div>
-		<input id="pick" type="file" multiple hidden>
+		<input id="pick" type="file" hidden>
 		<div class="pair">
 			<button type="button" data-go="receive">Receive with a code</button>
 			<button type="button" data-go="scan">Scan a code</button>
@@ -74,8 +74,12 @@
 			<button type="button" id="copy">Copy link</button>
 			<button type="button" id="share" hidden>Share link</button>
 		</div>
-		<p class="status" id="send-status" role="status"><span class="pulse" aria-hidden="true"></span>Waiting for the receiver</p>
-		<button class="quiet" type="button" data-go="home">Cancel</button>
+		<div class="transfer">
+			<p class="status" id="send-status" role="status"><span class="pulse" aria-hidden="true"></span>Waiting for the receiver.</p>
+			<progress class="gauge" id="send-progress" aria-label="Sent" hidden></progress>
+			<p class="meter" id="send-meter"></p>
+		</div>
+		<button class="quiet" id="send-close" type="button" data-go="home">Cancel</button>
 	</section>
 
 	<section id="receive" hidden>

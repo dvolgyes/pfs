@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
+import { defaults } from "../dist/src/p2p/config.js";
 
 /**
  * Assembles the static page in dist/web from the tsc output, without a bundler (ADR 0004).
@@ -18,8 +19,13 @@ const wasm = `${modules}zxing-wasm/dist/reader/zxing_reader.wasm`;
 const map = JSON.stringify({
 	imports: {
 		"barcode-detector/ponyfill": "./vendor/barcode-detector/ponyfill.js",
+		"@trystero-p2p/core": "./vendor/trystero-core/index.mjs",
+		"@noble/secp256k1": "./vendor/noble-secp256k1.js",
+		mqtt: "./vendor/mqtt.js",
 	},
 });
+
+const relays = Object.values(defaults).flat().join(" ");
 
 const sha256 = (data, encoding) =>
 	createHash("sha256").update(data).digest(encoding);
@@ -29,7 +35,7 @@ const policy = [
 	`script-src 'self' 'sha256-${sha256(map, "base64")}' 'wasm-unsafe-eval'`,
 	"style-src 'self'",
 	"img-src 'self'",
-	"connect-src 'self'",
+	`connect-src 'self' ${relays}`,
 	"media-src 'self'",
 	"base-uri 'none'",
 	"form-action 'none'",
@@ -46,7 +52,7 @@ if (expected !== actual)
 await rm(site, { recursive: true, force: true });
 await mkdir(`${site}vendor/barcode-detector`, { recursive: true });
 const js = { filter: (source) => !/\.(d\.ts|map)$/.test(source) };
-for (const part of ["core", "vendor", "web"])
+for (const part of ["core", "p2p", "vendor", "web"])
 	await cp(`${built}${part}`, `${site}src/${part}`, {
 		recursive: true,
 		...js,
@@ -54,6 +60,19 @@ for (const part of ["core", "vendor", "web"])
 for (const file of ["ponyfill.js", "zxing-exported.js"])
 	await cp(`${scanner}${file}`, `${site}vendor/barcode-detector/${file}`);
 await cp(wasm, `${site}vendor/zxing_reader.wasm`);
+await cp(`${modules}@trystero-p2p/core/dist`, `${site}vendor/trystero-core`, {
+	recursive: true,
+	filter: (source) => !source.endsWith(".d.mts"),
+});
+await cp(
+	`${modules}@trystero-p2p/core/LICENSE`,
+	`${site}vendor/trystero-core/LICENSE`,
+);
+await cp(
+	`${modules}@noble/secp256k1/index.js`,
+	`${site}vendor/noble-secp256k1.js`,
+);
+await cp(`${modules}mqtt/dist/mqtt.esm.js`, `${site}vendor/mqtt.js`);
 for (const file of ["style.css", "theme.js", "icon.svg"])
 	await cp(at(`../src/web/${file}`), `${site}${file}`);
 const page = (await readFile(at("../src/web/index.html"), "utf8"))
