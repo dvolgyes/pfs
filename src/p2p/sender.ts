@@ -1,4 +1,4 @@
-import { chain, sha256 } from "../core/digest.ts";
+import { chain, type Hash, sha256 } from "../core/digest.ts";
 import { type Control, limits, transferValue } from "../core/protocol.ts";
 import { shown } from "../core/text.ts";
 import {
@@ -35,6 +35,8 @@ export interface Serving {
 	readonly join: Omit<Options, "role" | "handlers">;
 	readonly file: Offered;
 	readonly digest: boolean;
+	/** The SHA-256 for the chained digest; `crypto.subtle` when absent. */
+	readonly hash?: Hash;
 	readonly from?: string;
 	readonly report: Report;
 	/** How long a transfer waits for its receiver after a lost connection, in milliseconds. */
@@ -114,8 +116,8 @@ export async function serve(options: Serving): Promise<Serve> {
 		const digest = !options.digest
 			? undefined
 			: from === 0
-				? chain(sha256)
-				: await chainTo(file, from, sha256);
+				? chain(options.hash ?? sha256)
+				: await chainTo(file, from, options.hash ?? sha256);
 		if (digest && "error" in digest) return abort(digest.error);
 		if (!(await line.open)) {
 			if (phase === "sending") paused({ type: "closed", sent, acked: from });

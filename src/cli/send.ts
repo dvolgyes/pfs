@@ -6,6 +6,7 @@ import { encode, terminal } from "../core/qr.ts";
 import { shown } from "../core/text.ts";
 import { serve } from "../p2p/sender.ts";
 import { failed } from "./fault.ts";
+import { native } from "./hash.ts";
 import {
 	interruptible,
 	type Misuse,
@@ -93,6 +94,7 @@ export async function send(args: string[]): Promise<number | Misuse> {
 		join: { ...join, id: made.id },
 		file: { ...file, name: named.name },
 		digest: values.digest,
+		hash: native,
 		...(from === undefined ? {} : { from }),
 		report: stderr,
 	});

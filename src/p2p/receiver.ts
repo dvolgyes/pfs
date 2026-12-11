@@ -1,4 +1,4 @@
-import { type Chain, chain, sha256 } from "../core/digest.ts";
+import { type Chain, chain, type Hash, sha256 } from "../core/digest.ts";
 import { check } from "../core/name.ts";
 import { type Control, limits, type Offer } from "../core/protocol.ts";
 import { shown } from "../core/text.ts";
@@ -52,6 +52,8 @@ export interface Fetching {
 	/** How long the receiver waits after `done` for the sender to close, in milliseconds. */
 	readonly linger?: number;
 	readonly flow?: Flow;
+	/** The SHA-256 for the chained digest; `crypto.subtle` when absent. */
+	readonly hash?: Hash;
 }
 
 export interface Fetch {
@@ -211,7 +213,7 @@ export async function fetch(options: Fetching): Promise<Fetch> {
 			offer: { ...offer, name: named.name },
 			transfer: offer.transfer,
 			store,
-			...(offer.digest ? { chain: chain(sha256) } : {}),
+			...(offer.digest ? { chain: chain(options.hash ?? sha256) } : {}),
 			stored: 0,
 		};
 		held = state;

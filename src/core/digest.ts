@@ -37,7 +37,7 @@ export function chain(hash: Hash): Chain {
 	const step = async (length: number) => {
 		state ??= await hash(new TextEncoder().encode("peer-file-send|chain|v1"));
 		buffer.set(state);
-		return hash(buffer.slice(0, 32 + length));
+		return hash(buffer.subarray(0, 32 + length));
 	};
 	return {
 		get bytes() {

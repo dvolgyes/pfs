@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
+import { native } from "../../src/cli/hash.ts";
 import { block, chain, sha256 } from "../../src/core/digest.ts";
 
 function bytes(length: number, seed = 1): Uint8Array<ArrayBuffer> {
@@ -50,6 +51,18 @@ test("reading the value leaves the chain able to continue", async () => {
 	await sum.add(data.subarray(block + 5));
 	assert.equal(await sum.value(), reference(data));
 	assert.equal(sum.bytes, data.length);
+});
+
+test("the CLI hash gives the same chain value as the page hash", async () => {
+	const data = bytes(3 * block + 99);
+	const sums = [chain(native), chain(sha256)];
+	for (const sum of sums) {
+		await sum.add(data.subarray(0, block + 5));
+		await sum.add(data.subarray(block + 5));
+	}
+	const [cli, page] = await Promise.all(sums.map((sum) => sum.value()));
+	assert.equal(cli, reference(data));
+	assert.equal(cli, page);
 });
 
 test("a caller cannot change hashed data by changing its buffer after add", async () => {

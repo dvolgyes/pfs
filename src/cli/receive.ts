@@ -3,6 +3,7 @@ import { resolve } from "node:path";
 import { fromPhrase, understand } from "../core/id.ts";
 import { fetch, type Shown } from "../p2p/receiver.ts";
 import { attempt, failed } from "./fault.ts";
+import { native } from "./hash.ts";
 import {
 	interruptible,
 	type Misuse,
@@ -92,6 +93,7 @@ export async function receive(args: string[]): Promise<number | Misuse> {
 			return ask(`Accept ${describe(offer)}?`);
 		},
 		create: (offer) => store(dir, offer.name),
+		hash: native,
 	});
 	const signal = await interruptible(fetching, () =>
 		fetching.cancel("The receiver stopped the transfer."),

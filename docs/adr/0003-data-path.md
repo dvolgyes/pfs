@@ -157,3 +157,34 @@ TLC also checked `Resume.cfg` and `Faults.cfg` with N = 6, W = 3 and 3 network c
   The same speed, but the receiver collects each payload in memory, and a slow sink meets the 10 s drain and 120 s idle timeouts.
 - **A larger chunk.**
   werift refuses messages above 64 KiB, and 16 KiB and 64 KiB chunks gave the same speed.
+
+## Amendment: hash for the chained digest (2026-12-11)
+
+Decision of the owner: the chained digest stays SHA-256, and no hash library or wasm module is added.
+Two changes make it faster:
+
+- `chain` passes a view of its own buffer to the hash, and no longer allocates a copy for each 64 KiB block.
+  This is safe because the calls to `add` and `value` do not overlap; the receiver runs them through one queue.
+- The CLI passes `node:crypto` `hash("sha256", …)` to the sender and the receiver; the page keeps `crypto.subtle`.
+  A unit test checks that both give the same chain value.
+
+Evidence: a hash-only benchmark with 64 KiB blocks, 5 runs per cell after a warm-up, values as median / best in MiB/s.
+The machine (AMD Ryzen 7 4800H, with SHA instructions) ran other jobs at a load average of 14 to 24 on 16 threads, so absolute values vary by up to about 2 times between runs; the ratios below are larger than that.
+The runner was a scratch script and is not in the repository.
+
+| Hash | Node 22.22.1 | Chromium 160 | Firefox 162 |
+| -- | -- | -- | -- |
+| `chain` before, `crypto.subtle` | 444 / 601 | 236 / 283 | 203 / 211 |
+| `chain` with a view, `crypto.subtle` | 436 / 492 | 973 / 1025 | 311 / 327 |
+| `chain` with a view, `node:crypto` `hash` | 1019 / 1149 | – | – |
+| `crypto.subtle` SHA-256, one call at a time | 478 / 493 | 1057 / 1112 | 434 / 451 |
+| xxh3-64, Rust wasm with SIMD, input copied in | 6632 / 6655 | 3048 / 5899 | 5505 / 5753 |
+| xxh64, Rust wasm | 5226 / 5743 | 4876 / 4956 | 4785 / 5447 |
+| xxh32, JavaScript | 3271 / 3583 | 1736 / 2696 | 1196 / 1296 |
+| CRC32, JavaScript | 448 / 491 | 252 / 286 | 292 / 305 |
+
+- The slowest chain, about 300 MiB/s in Firefox, is more than 10 times the fastest transfer measured above (about 20 MiB/s).
+- In Firefox, 4 parallel `crypto.subtle` calls reach about 1000 MiB/s, but a chain cannot overlap its steps.
+- The remaining gap in Firefox between the chain and a plain call (311 against 434) was not explained.
+- The speed of a `@webrtc-node/webrtc` transfer with the digest on was not measured.
+- Alternatives not taken: xxh3-64 in wasm (10 to 25 times faster, but a Rust build or a vendored binary, and a non-cryptographic value) and the plain JavaScript hashes (no faster than SHA-256 for CRC32, and an own implementation to maintain for xxh32).
