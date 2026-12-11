@@ -152,7 +152,7 @@ test("a phrase gives a 128-bit ID after normalization", async () => {
 		ok: true,
 		id: expected,
 	});
-	const refused = [" \n", "abandon ability able", "qattle ability able about"];
+	const refused = [" \n", "abandon ability able", "abandon ubility able about"];
 	for (const text of refused) {
 		const parsed = await fromPhrase(text);
 		assert.equal(parsed.ok, false, JSON.stringify(text));

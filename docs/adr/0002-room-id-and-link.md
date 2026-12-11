@@ -48,11 +48,15 @@ A reader gets the size from the length, and refuses any other character, any oth
 The canonical string is the upper-case characters without hyphens.
 
 **Phrase.**
-The sender's tool draws 4 or more words from the BIP39 English list (2048 words, 11 bits each, vendored with a pinned hash).
+The sender's tool draws 4 or more words uniformly from a word list of 1662 words (10.7 bits each).
+`scripts/words.mjs` makes this list (`src/core/words.ts`) from the BIP39 English list (2048 words, vendored with a pinned hash).
+It removes the 11 words that are two list words joined, for example "carpet", and then removes words until no two words are one edit apart; it keeps, in order of fewest close words, each word that has no kept word one edit away.
+An edit is an insert, delete, change, or swap of two adjacent letters.
 The reader (`src/core/phrase.ts`) tolerates typed input, as the owner required: it removes accents, keeps the letters a to z, and treats every other character as a separator hint.
-It then finds, by dynamic programming, the sequence of list words with the lowest cost, where one edit (insert, delete, change, or swap of two adjacent letters) costs 2, and a word boundary without a separator or a separator inside a word costs 1.
+It then finds, by dynamic programming, the two cheapest different sequences of list words, where one edit costs 2, and a word boundary without a separator or a separator inside a word costs 1.
 A word may have one edit, or two if it has more than 4 letters.
-Two different word sequences with the same lowest cost are refused, because a wrong guess gives another room and the receiver then waits without an error.
+The owner's rule decides between them: an exact reading is accepted, and the reader refuses when the second reading costs less than one more edit than the first.
+A wrong reading gives another room, and the receiver then waits without an error, so a refusal is the better failure.
 The reader also refuses fewer than 4 or more than 24 words, and more than 240 letters.
 The CLI and the page show the words that were read before they connect.
 The ID is `PBKDF2-SHA256(words joined by one space, salt "peer-file-send|phrase|v1", 600,000 iterations)`, 128 bits, in the text form above.
@@ -71,8 +75,11 @@ A unit test holds this case.
 | 64-bit code | 64 | about 83 |
 | 96-bit code | 96 | about 115 |
 | 128-bit code | 128 | about 147 |
-| 4 words | 44 | about 63 + 19 for the phrase derivation |
-| 6 words | 66 | about 85 + 19 for the phrase derivation |
+| 4 words | 42.8 | about 62.8 |
+| 5 words | 53.5 | about 73.5 |
+| 6 words | 64.2 | about 84.2 |
+
+A phrase guess runs two PBKDF2 calls one after the other (phrase to ID, ID to room name), so it costs about 2^20 compressions: 20 bits, not 38.
 
 **Password.**
 The canonical string is the Trystero `password`.
@@ -89,11 +96,20 @@ The fragment is not sent to the web server.
 
 - The check bits detect typing errors; they are not a security control.
   A random wrong 128-bit code passes them with a probability of 1 in 4096.
-- A phrase has no check word: a typo that gives another list word gives another ID, and the receiver waits without a peer.
-  Measured on 2026-12-11 with one random edit in one word of 1000 random 4-word phrases: with spaces, 809 read correctly, 185 were refused and 6 read wrongly; without spaces, 792, 200 and 8.
-  Every wrong reading came from a typo that made other list words, for example "chat" typed as "hat", or "endorse" as "endhorse".
-  The same check without typos read 300 of 300 unspaced phrases correctly.
-- The reader takes about 0.1 s for 4 words and 0.7 s for 24 words on one desktop core, because it compares each letter position with all 2048 words.
+- A phrase has no check word, so two edits can still give a wrong reading: they can make another list word, for example "art" typed as "jar".
+  Measured on 2026-12-11 with 1000 random 4-word phrases per row, with spaces, without spaces, and with each space dropped at random:
+
+  | Edits | Correct | Refused | Wrong |
+  | -- | -- | -- | -- |
+  | 0 | 1000 in each form | 0 | 0 |
+  | 1 | 853 to 864 | 136 to 147 | 0 |
+  | 2 | 644 to 689 | 290 to 333 | 20 to 23 |
+
+  With the full 2048-word list and a refusal of exact ties only, one edit gave 6 wrong readings in 1000 with spaces and 8 without, for example "chat" typed as "hat", and "tenant" typed as "tenart", read as "ten art".
+- With spaces and one edit, a wrong reading would need another sequence of list words that matches the text exactly, because the true reading costs 2 and the margin is 2; no list word is one edit from another, and a split or a join costs a separator, so none exists.
+  Without spaces this argument does not hold, and only the measurement supports it: a second run of 5000 phrases per form with one edit gave no wrong reading (spaced 4355 correct and 645 refused, joined 4264 and 736, mixed 4311 and 689).
+- The list costs 0.3 bits per word against the full list: 4 words give about 62.8 bits of search work instead of 64.
+- The reader takes about 0.1 s for 4 words and 0.7 s for 24 words on one desktop core, because it compares each letter position with every list word.
 - A person who sees the ID, the phrase or the link, for example in a chat history or on a shared screen, can receive the file.
   The sender is not authenticated to the receiver.
 - The room name and the password both derive from the ID, so a compromise of the ID compromises both.

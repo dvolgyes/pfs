@@ -3,13 +3,13 @@
  * separators, so that a phrase heard over the phone still gives the same words.
  */
 
-import { words } from "../vendor/bip39.ts";
+import { words } from "./words.ts";
 
 export type Read =
 	| { readonly ok: true; readonly words: readonly string[] }
 	| { readonly ok: false; readonly error: string };
 
-/** The fewest words in a phrase: 44 bits, about 63 bits of search work with the slow room derivation. */
+/** The fewest words in a phrase: 42.8 bits, about 62.8 bits of search work with the two slow derivations. */
 export const minWords = 4;
 export const maxWords = 24;
 
@@ -17,18 +17,21 @@ const maxLetters = maxWords * 10;
 const typo = 2;
 const boundary = 1;
 
-type Best = { readonly cost: number; readonly readings: readonly number[][] };
+type Reading = { readonly cost: number; readonly words: readonly number[] };
 
-/** A new phrase of `count` words, each drawn uniformly from the 2048-word list. */
+/** A new phrase of `count` words, each drawn uniformly from the list by rejection of 11-bit values past its end. */
 export function create(count = minWords): string {
 	if (!Number.isInteger(count) || count < minWords || count > maxWords)
 		throw new RangeError(
 			`a phrase has ${minWords} to ${maxWords} words, not ${count}`,
 		);
-	return Array.from(
-		crypto.getRandomValues(new Uint16Array(count)),
-		(value) => words[value & 2047],
-	).join(" ");
+	const picked: string[] = [];
+	while (picked.length < count)
+		for (const value of crypto.getRandomValues(new Uint16Array(count))) {
+			const word = words[value & 2047];
+			if (word !== undefined && picked.length < count) picked.push(word);
+		}
+	return picked.join(" ");
 }
 
 function split(text: string): { letters: string; breaks: boolean[] } {
@@ -89,26 +92,25 @@ function distances(
 	return row;
 }
 
-function merge(
-	best: (Best | undefined)[],
-	end: number,
-	cost: number,
-	readings: number[][],
-): void {
-	const old = best[end];
-	if (old !== undefined && old.cost < cost) return;
-	const all =
-		old !== undefined && old.cost === cost
-			? [...old.readings, ...readings]
-			: readings;
-	const unique = new Map(all.map((reading) => [reading.join(","), reading]));
-	best[end] = { cost, readings: [...unique.values()].slice(0, 2) };
+/**
+ * Keeps the two cheapest different word sequences that end at one letter position: enough to find the two cheapest
+ * different readings of the whole text.
+ */
+function merge(best: Reading[][], end: number, reading: Reading): void {
+	const kept = best[end] ?? [];
+	const key = reading.words.join(",");
+	const same = kept.find((other) => other.words.join(",") === key);
+	if (same !== undefined && same.cost <= reading.cost) return;
+	best[end] = [...kept.filter((other) => other !== same), reading]
+		.sort((a, b) => a.cost - b.cost)
+		.slice(0, 2);
 }
 
 /**
  * The list words in typed text: the reading with the lowest cost, where a typo costs 2 and a word boundary without a
  * separator, or a separator inside a word, costs 1. A word may have one typo, or two if it has more than 4 letters.
- * Two different readings with the same lowest cost are refused, because a wrong guess gives another room.
+ * The reading is refused when another reading costs less than one more typo, because a wrong guess gives another
+ * room without an error.
  */
 export function read(text: string): Read {
 	const { letters, breaks } = split(text);
@@ -119,7 +121,7 @@ export function read(text: string): Read {
 	const inside = [0];
 	for (let index = 1; index <= letters.length; index++)
 		inside[index] = (inside[index - 1] ?? 0) + (breaks[index] ? 1 : 0);
-	const best: (Best | undefined)[] = [{ cost: 0, readings: [[]] }];
+	const best: Reading[][] = [[{ cost: 0, words: [] }]];
 	for (let start = 0; start < letters.length; start++) {
 		const here = best[start];
 		if (here === undefined) continue;
@@ -137,19 +139,19 @@ export function read(text: string): Read {
 				const end = start + length;
 				const crossed =
 					boundary * ((inside[end - 1] ?? 0) - (inside[start] ?? 0));
-				merge(
-					best,
-					end,
-					here.cost + entry + typo * distance + crossed,
-					here.readings.map((reading) => [...reading, index]),
-				);
+				const cost = entry + typo * distance + crossed;
+				for (const reading of here)
+					merge(best, end, {
+						cost: reading.cost + cost,
+						words: [...reading.words, index],
+					});
 			}
 		});
 	}
-	const last = best[letters.length];
-	if (last === undefined) {
+	const [first, second] = best[letters.length] ?? [];
+	if (first === undefined) {
 		const reached = best.findLastIndex((entry) => entry !== undefined);
-		const known = (best[reached]?.readings[0] ?? []).map((i) => words[i]);
+		const known = (best[reached]?.[0]?.words ?? []).map((i) => words[i]);
 		return {
 			ok: false,
 			error:
@@ -158,13 +160,13 @@ export function read(text: string): Read {
 					: `After "${known.join(" ")}" the letters match no list word.`,
 		};
 	}
-	if (last.readings.length > 1)
+	if (second !== undefined && second.cost - first.cost < typo)
 		return {
 			ok: false,
 			error:
 				"The phrase can be read in more than one way; check the spelling and put spaces between the words.",
 		};
-	const found = (last.readings[0] ?? []).map((index) => words[index] ?? "");
+	const found = first.words.map((index) => words[index] ?? "");
 	if (found.length < minWords)
 		return {
 			ok: false,
