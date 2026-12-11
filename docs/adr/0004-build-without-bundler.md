@@ -57,6 +57,16 @@ One run per case; the runner is `spikes/s5/run.mjs` at the commit that adds this
 - The page must declare its own icon and allow it in the policy, or Firefox reports a violation on each load.
 - Safari was not tested.
 
+## Amendment: QR scanner and theme (2026-12-11)
+
+- The QR scanner loads `barcode-detector` 3.2.5 through the import map, and that package loads `zxing_reader.wasm` from `dist/web/vendor/`.
+- Compiling the wasm module needs `'wasm-unsafe-eval'` in `script-src`; the policy has no `'unsafe-eval'`.
+- `scripts/web.mjs` computes the SHA-256 of the copied wasm file and stops the build when it differs from the hash in `zxing-exported.js`.
+- The theme script `theme.js` is a classic external script in the head, so it needs no hash and runs before the first paint.
+- The policy until the transport exists: `default-src 'none'; script-src 'self' 'sha256-…' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self'; connect-src 'self'; media-src 'self'; base-uri 'none'; form-action 'none'`.
+  The relay `connect-src` list arrives with the signaling unit.
+- Evidence: the Playwright flow tests fail on any console error or page error, in Chromium and Firefox; the scan test decodes a QR from a fake camera in Chromium only.
+
 ## Alternatives Considered
 
 - **One dev-only bundler (esbuild or Vite).**

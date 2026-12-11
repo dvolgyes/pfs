@@ -13,11 +13,13 @@
 	},
 	"scripts": {
 		"clean": "rm -rf dist",
-		"build": "npm run --silent clean && tsc -p tsconfig.json",
+		"build": "npm run --silent clean && tsc -p tsconfig.json && node scripts/web.mjs",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "biome check .",
 		"format": "biome check --write .",
-		"test": "npm run --silent build && node --test \"dist/tests/unit/**/*.test.js\""
+		"test": "npm run --silent build && node --test \"dist/tests/unit/**/*.test.js\"",
+		"serve": "node scripts/serve.mjs dist/web 4173",
+		"test:browser": "npm run --silent build && playwright test"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "2.6.10",

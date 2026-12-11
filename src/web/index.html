@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="%CSP%">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light dark">
+<title>peer-file-send</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script src="theme.js"></script>
+<script type="importmap">{}</script>
+<script type="module" src="src/web/main.js"></script>
+</head>
+<body>
+<header class="bar">
+	<button class="mark" type="button" data-go="home">
+		<svg viewBox="0 0 24 16" aria-hidden="true"><path d="M2 2h20v4a2 2 0 0 0 0 4v4H2v-4a2 2 0 0 0 0-4z"/></svg>
+		peer-file-send
+	</button>
+	<button class="round" type="button" popovertarget="settings" aria-label="Settings">
+		<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z"/></svg>
+	</button>
+</header>
+
+<div id="settings" popover>
+	<fieldset class="segments">
+		<legend>Theme</legend>
+		<label><input type="radio" name="theme" value="system">System</label>
+		<label><input type="radio" name="theme" value="light">Light</label>
+		<label><input type="radio" name="theme" value="dark">Dark</label>
+	</fieldset>
+</div>
+
+<main>
+	<section id="home">
+		<h1 tabindex="-1">Give a file to another device.</h1>
+		<p class="lede">It goes straight from this browser to the other one. Nothing is uploaded.</p>
+		<div class="ticket-shadow">
+			<button class="hand" id="pick-button" type="button">
+				<span class="hand-main">Send a file</span>
+				<span class="hand-stub" id="drop-hint">or drop it here</span>
+			</button>
+		</div>
+		<input id="pick" type="file" multiple hidden>
+		<div class="pair">
+			<button type="button" data-go="receive">Receive with a code</button>
+			<button type="button" data-go="scan">Scan a code</button>
+		</div>
+	</section>
+
+	<section id="send" hidden>
+		<h2 tabindex="-1">Show this to the receiver</h2>
+		<div class="ticket-shadow">
+			<figure class="ticket" id="ticket">
+				<svg class="qr" id="qr" role="img" aria-label="QR code with the link"><path/></svg>
+				<p class="code" id="code" aria-live="polite"></p>
+				<ol class="words" id="words" hidden></ol>
+				<figcaption class="stub">
+					<span id="file-name"></span>
+					<span id="file-size"></span>
+				</figcaption>
+			</figure>
+		</div>
+		<fieldset class="segments" id="size">
+			<legend>Code</legend>
+			<label><input type="radio" name="size" value="64">64 bits</label>
+			<label><input type="radio" name="size" value="96">96 bits</label>
+			<label><input type="radio" name="size" value="128" checked>128 bits</label>
+			<label><input type="radio" name="size" value="words">Words</label>
+		</fieldset>
+		<div class="pair">
+			<button type="button" id="copy">Copy link</button>
+			<button type="button" id="share" hidden>Share link</button>
+		</div>
+		<p class="status" id="send-status" role="status"><span class="pulse" aria-hidden="true"></span>Waiting for the receiver</p>
+		<button class="quiet" type="button" data-go="home">Cancel</button>
+	</section>
+
+	<section id="receive" hidden>
+		<h2 tabindex="-1">Receive a file</h2>
+		<form id="entry" novalidate>
+			<label for="entry-text">Code, link or words from the sender</label>
+			<textarea id="entry-text" rows="2" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+			<div class="feedback" id="feedback" aria-live="polite"></div>
+			<button class="primary" type="submit">Receive</button>
+		</form>
+		<button class="quiet" type="button" data-go="home">Cancel</button>
+	</section>
+
+	<section id="scan" hidden>
+		<h2 tabindex="-1">Scan the code</h2>
+		<div class="viewfinder"><video id="video" muted playsinline></video></div>
+		<p class="status" id="scan-status" role="status">Starting the camera</p>
+		<div class="pair">
+			<button type="button" data-go="receive">Enter the code instead</button>
+		</div>
+		<button class="quiet" type="button" data-go="home">Cancel</button>
+	</section>
+
+	<section id="connect" hidden>
+		<h2 tabindex="-1">Looking for the sender</h2>
+		<p class="code" id="connect-code"></p>
+		<ol class="words" id="connect-words" hidden></ol>
+		<p class="status" role="status"><span class="pulse" aria-hidden="true"></span>Keep this page open. You can check the file before it is saved.</p>
+		<button class="quiet" type="button" data-go="home">Cancel</button>
+	</section>
+</main>
+<noscript><p class="lede">This page needs JavaScript to make the direct connection.</p></noscript>
+</body>
+</html>
