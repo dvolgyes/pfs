@@ -123,6 +123,21 @@ TLC checked the complete state space for N = 3, W = 2 and for N = 6, W = 3 chunk
 The properties: the sender succeeds only when the receiver has committed a complete file; the window bounds the bytes in flight; both sides always finish; without failures both sides succeed; without network failure and premature deadlines both sides reach the same verdict; with correct deadlines the receiver never closes while `done` is in flight.
 The last configuration is the rule of the first spike, and its counterexample is the hang that the spike showed.
 
+The model was extended with resume on 2026-12-11, before the code.
+A close before `done` pauses both sides; the receiver's sink finishes the chunks it holds; the peers meet on a new connection; the receiver sends `resume` with its stored count; the sender refuses a count above its sent count and otherwise continues from the count.
+After `done`, a close ends the receiver, so a `done` that the network drops leaves the sender with a failure and the receiver with a committed file.
+That case cannot be avoided: some last message can always be lost.
+
+| Configuration | Result |
+| -- | -- |
+| `NetworkFaults.cfg`, `Faults.cfg`: now up to 2 network closes, each followed by a resume | All properties hold, also that the stored bytes are always a prefix of the source |
+| `Resume.cfg`: up to 2 network closes, no corruption, no premature deadline | All properties hold, also that the receiver always commits the complete file |
+| `Resume.cfg` with `Reconnect` disabled (a manual control, not in `check.sh`) | `Resumed` fails |
+| `BadResume.cfg`: the sender continues from its own sent count | `Prefix` fails |
+
+TLC also checked `Resume.cfg` and `Faults.cfg` with N = 6, W = 3 and 3 network closes, with no error.
+`Consistent` now requires that no network close occurred, instead of that the last close was not one, because a resumed transfer can end with a sender close after an earlier network close.
+
 ## Consequences
 
 - The CLI speed is about 10 to 13 MiB/s on loopback, limited by werift's CPU use; a 2 GiB file takes about 3 minutes.
