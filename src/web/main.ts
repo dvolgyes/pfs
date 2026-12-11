@@ -5,23 +5,19 @@
 
 import {
 	create,
+	type Entry,
 	fromLink,
 	fromPhrase,
 	group,
 	link,
 	sizes,
+	understand,
 } from "../core/id.ts";
-import { create as phrase, read } from "../core/phrase.ts";
+import { create as phrase } from "../core/phrase.ts";
 import { encode, path } from "../core/qr.ts";
 import { type Choice, choose, follow, saved, storage } from "./theme.ts";
 
 type View = "home" | "send" | "receive" | "scan" | "connect";
-
-type Entry =
-	| { readonly kind: "empty" }
-	| { readonly kind: "code"; readonly id: string }
-	| { readonly kind: "words"; readonly words: readonly string[] }
-	| { readonly kind: "error"; readonly error: string };
 
 const views: readonly View[] = ["home", "send", "receive", "scan", "connect"];
 
@@ -59,19 +55,6 @@ function fill(list: HTMLOListElement, words?: readonly string[]): void {
 			return item;
 		}),
 	);
-}
-
-/** Reads a code, a link or a phrase; a phrase is only read here, its ID comes from `fromPhrase` on submit. */
-async function understand(text: string): Promise<Entry> {
-	if (text.trim() === "") return { kind: "empty" };
-	const code = await fromLink(text);
-	if (code.ok) return { kind: "code", id: code.id };
-	const found = read(text);
-	if (found.ok) return { kind: "words", words: found.words };
-	return {
-		kind: "error",
-		error: /[0-9#-]/.test(text) ? code.error : found.error,
-	};
 }
 
 function start(): void {

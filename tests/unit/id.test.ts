@@ -11,6 +11,7 @@ import {
 	parse,
 	roomName,
 	sizes,
+	understand,
 } from "../../src/core/id.ts";
 
 const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
@@ -176,4 +177,22 @@ test("a link carries the ID in the fragment and reads back", async () => {
 	assert.equal((await fromLink(`${base}#${zero.slice(1)}`)).ok, false);
 	assert.equal((await fromLink(`${base}?id=${zero}`)).ok, false);
 	assert.equal((await fromLink("javascript:alert(1)")).ok, false);
+});
+
+test("an entry reads as a code, a link, words or an error", async () => {
+	const id = await create(64);
+	assert.deepEqual(await understand("  "), { kind: "empty" });
+	assert.deepEqual(await understand(group(id)), { kind: "code", id });
+	assert.deepEqual(
+		await understand(link("https://dvolgyes.github.io/peer-file-send/", id)),
+		{ kind: "code", id },
+	);
+	assert.deepEqual(await understand("Abandon, abilty able about"), {
+		kind: "words",
+		words: ["abandon", "ability", "able", "about"],
+	});
+	const typo = await understand(`${group(id).slice(0, -1)}#`);
+	assert.equal(typo.kind, "error");
+	const nonsense = await understand("qqqq zzzz");
+	assert.equal(nonsense.kind, "error");
 });

@@ -149,6 +149,28 @@ export function link(base: string, id: string): string {
 	return url.href;
 }
 
+export type Entry =
+	| { readonly kind: "empty" }
+	| { readonly kind: "code"; readonly id: string }
+	| { readonly kind: "words"; readonly words: readonly string[] }
+	| { readonly kind: "error"; readonly error: string };
+
+/**
+ * Reads a code, a link or a phrase. A phrase is only read here, so that the user can check the words; its ID comes
+ * from `fromPhrase`.
+ */
+export async function understand(text: string): Promise<Entry> {
+	if (text.trim() === "") return { kind: "empty" };
+	const code = await fromLink(text);
+	if (code.ok) return { kind: "code", id: code.id };
+	const found = read(text);
+	if (found.ok) return { kind: "words", words: found.words };
+	return {
+		kind: "error",
+		error: /[0-9#-]/.test(text) ? code.error : found.error,
+	};
+}
+
 /** The ID from a scanned or pasted value: a bare code, or the fragment of a URL. The URL itself is never used. */
 export async function fromLink(text: string): Promise<Parsed> {
 	const value = text.trim();
