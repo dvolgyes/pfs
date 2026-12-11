@@ -1,0 +1,11 @@
+{
+	"name": "s6-backends",
+	"private": true,
+	"type": "module",
+	"dependencies": {
+		"@roamhq/wrtc": "0.10.0",
+		"@webrtc-node/webrtc": "0.3.3",
+		"node-datachannel": "0.33.7",
+		"webrtc-polyfill": "1.2.2"
+	}
+}

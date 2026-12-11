@@ -17,18 +17,19 @@ The sections "Tar and receive rules" and "Prior art and references" hold text th
 | -- | -- |
 | Scope of version 1 | CLI and web page, all four directions |
 | `--ssh` identity proof | Dropped; spike S3 (fingerprints) is dropped with it |
-| Room ID | 128-bit random ID, copy and paste, link with the ID in the URL fragment |
+| Room ID | Random ID of 64, 96 or 128 bits (default 128), or a phrase of 4 or more BIP39 words that gives a 128-bit ID; at least about 64 bits of search work, where the slow room-name derivation counts; link and QR code with the ID in the URL fragment (2026-12-11, ADR 0002) |
 | No direct path | No TURN; the tool explains the failure |
 | Signaling | One Trystero strategy over trackers, Nostr and MQTT, ported to 0.27, with `mqtt` as a dependency |
-| Node WebRTC | werift is the one accepted exception to "no extra dependencies"; no other library is tested |
+| Node WebRTC | `@webrtc-node/webrtc` (libdatachannel, MPL-2.0) is the target CLI backend, behind a backend interface; werift stays the reference and fallback until the benchmark result is recorded (2026-12-11) |
 | Integrity | Byte count by default; optional chained native digest, off by default; measure the speed of both |
 | Dev tools | `typescript`, `@playwright/test`, `@biomejs/biome`; Node's test runner; no Vite, no vitest |
 | Name and run | npm package `peer-file-send`, one binary with subcommands, started with `npx` |
 | Licence | MIT |
+| Lost connection | The peers find each other again, agree on the stored byte count, and continue from there (2026-12-11) |
 
 ```text
-npx peer-file-send send PATH... [--room ID] [--from NAME] [--digest]
-npx peer-file-send receive ID [-o DIR] [--yes --max-bytes N]
+npx peer-file-send send PATH... [--bits 64|96|128 | --words N] [--from NAME] [--digest]
+npx peer-file-send receive CODE|LINK|"WORDS" [-o DIR] [--yes --max-bytes N]
 Web: https://dvolgyes.github.io/peer-file-send/#ID
 ```
 
@@ -37,7 +38,8 @@ Progress, prompts and diagnostics go to stderr.
 
 Consequences of "no extra dependencies" that change earlier answers:
 
-- The QR code is dropped, because it needs a library; the page offers a copy button and the native share dialog (`navigator.share`) where the browser has one.
+- The QR code was first dropped, because it needs a library; the owner then required it (2026-12-11).
+  The encoder is Nayuki's `qrcodegen.ts` and the word list is the BIP39 English list, both vendored with pinned hashes by `scripts/vendor.sh`; the page scanner uses `barcode-detector` with a self-hosted `zxing-wasm` file where the browser has no native `BarcodeDetector`.
 - `@noble/hashes`, node-datachannel and `@roamhq/wrtc` are not used.
 - Type packages (`@types/node`, `@types/ws`) and the test relay hub's `ws` and `mqtt-packet` are dev-only additions; `ws`, `mqtt-packet` and `@types/ws` are already in the tree through `mqtt`.
 
@@ -56,7 +58,7 @@ Nothing was run except `node -e` on the local Node 22.22.1.
    The relay lease is released by the exact promise that `relayManager.lease()` returned, and the boot-failure marker sits on that promise (`relay-manager.mjs`, `strategy.mjs`).
    A `.then()` wrapper returns another promise; the predicted effects are open sockets after `leave()` and lost boot-failure detection.
 4. **Signalling encryption is stronger in 0.27** (PBKDF2-SHA256 with 600,000 iterations, signed handshake bound to the DTLS fingerprints).
-   The relay topic is a fast hash of `appId` and `roomId` without the password, so the 128-bit ID still carries the security.
+   The relay topic is a fast hash of `appId` and `roomId` without the password, so the ID still carries the security, and the room name must come from a slow derivation of the ID (ADR 0002).
 5. **Trystero defaults are unsafe for this tool.**
    `maxReceiveBytes` defaults to 256 MiB collected in memory for any action (`action-wire.mjs:20`), and the browser identity defaults to a stored one, which gives a stable `userId` across transfers (`identity.mjs:378`).
 6. **A payload is still collected in memory**, with a 120 s idle timeout and a 10 s drain timeout.
@@ -108,8 +110,9 @@ tests/      unit/  e2e/ (Node pairs)  browser/ (Playwright)  relay-hub/
 Other tooling follows OT: npm with a lockfile, strict `tsconfig`, Biome, and the same pre-commit hooks including the `innerHTML` block.
 
 **Room ID.**
-16 bytes from the platform CSPRNG, shown as Crockford base32 in groups with a checksum.
-Room name: the first 22 base64url characters of `SHA-256("peer-file-send|room|v1|" + ID bytes)`.
+8, 12 or 16 bytes from the platform CSPRNG, shown as Crockford base32 in groups with check bits; or a phrase of 4 or more BIP39 words, which PBKDF2-SHA256 turns into a 128-bit ID.
+Room name: the first 22 base64url characters of PBKDF2-SHA256 over the ID bytes with 600,000 iterations and the size in the salt.
+ADR 0002 holds the formats, the derivations and the search-work table.
 Trystero password: the canonical ID string.
 `appId`: `github.com/dvolgyes/peer-file-send`.
 The page reads the fragment and then removes it from the address bar with `history.replaceState`.
@@ -129,6 +132,19 @@ Sender: wait for `bufferedamountlow` before the next read, and keep at most one 
 Receiver: send `ack` after the sink has stored the bytes, or after the stream has pulled them for a stream sink.
 Receiver: abort on a chunk before `accept`, a chunk over the size limit, bytes over the offer, or a window violation.
 The sender exits with success only after `done`.
+After `done`, only the sender closes the connection; the receiver closes only at its own deadline.
+
+**Resume after a lost connection.**
+`offer` carries a `transfer` value: 16 random bytes from the platform CSPRNG.
+Only the served receiver gets the offer, so only that receiver knows the value.
+When the connection closes before `done`, neither side discards its state: the sender keeps the source, the receiver keeps the `.part` file and its stored byte count.
+Both sides stay in the room, or join it again, for a resume period (default 5 minutes, then the transfer fails as before).
+When the peers meet again, the receiver sends `resume {transfer, bytes}`, where `bytes` is the count that the sink has stored.
+The sender accepts it only when `transfer` matches, `bytes` is not more than the bytes it has sent, and the source has the same size and modification time as at the offer; otherwise it sends `abort` with the reason.
+On acceptance, the receiver cuts its file to `bytes`, the sender continues from `bytes`, and the window starts again from that point.
+Any other peer gets `busy`, as before.
+With the digest on, both sides compute the chain again from their stored bytes, so the chain is defined over fixed 64 KiB blocks of the content, not over messages.
+The page can resume only on a save path that can reopen its file (File System Access or the origin-private file system); a service-worker download stream cannot continue, so there the page reports the failure.
 
 **Integrity.**
 Default: the receiver compares the stored byte count with the offer; DTLS gives the transport integrity.
@@ -168,7 +184,7 @@ Signals: untrusted peer and relay input, parsing (tar, JSON, relay messages), fi
 
 | Boundary | Threat | Control and its place | Check that fails without the control |
 | -- | -- | -- | -- |
-| Relay to peer | Observer guesses the ID | 128-bit CSPRNG ID; format and checksum check in CLI and page | Short, malformed or wrong-checksum `--room` is refused |
+| Relay to peer | Observer guesses the ID offline from the topic | CSPRNG ID of at least 64 bits or at least 4 list words; slow PBKDF2 room name with the size in the salt; format and check-bit check in CLI and page | A 32-bit code, a wrong check, a word outside the list and a 3-word phrase are refused; a 64-bit ID and the same bytes with zero padding get different rooms |
 | Relay to peer | Malformed or hostile relay message | Adapter validation; Trystero authenticated decryption | Hub injects malformed tracker, Nostr and MQTT messages; the pair still connects |
 | Peer to receiver | Tar with unsafe names | Streaming checker before the final file exists (core, both runtimes) | Corpus on CLI and page: absolute path, `..`, link, device, GNU long name, pax `path=/x`, wrong checksum, wrong total |
 | Sender's disk | Path leak, link followed out of the tree | Walker builds names from segments, refuses links and special files | Tree with a symlink to `/etc`; argument with `..` |
@@ -176,6 +192,7 @@ Signals: untrusted peer and relay input, parsing (tar, JSON, relay messages), fi
 | Peer to user | Text controls the terminal or page | Length limit and printable characters; `textContent` only | Offer with ANSI escapes and with HTML |
 | Peer to receiver | Data without consent, too much data | Receiver state machine, byte count, `--max-bytes` with `--yes` | Chunk before `accept`; extra chunk; `--yes` without `--max-bytes`; offer over the cap |
 | Peer to either side | Memory exhaustion | Window and chunk size limit on the data path; `maxReceiveBytes` at the control limit | Throttled sink with a sender that ignores the window; 1 MiB action payload is refused |
+| Peer to sender | Another peer takes over a resume, or a resume reads past the sent data | `transfer` value known only to the served receiver; sender checks `bytes` against its sent count and the source against the offer | Resume with a wrong `transfer`, with `bytes` above the sent count, and after the source file changed |
 | Peer to sender | Third peer joins | First valid `hello` wins, `busy` to others | Second receiver gets `busy` and no bytes |
 | Browser | ID leak, tracking, page injection, framing | Fragment removed after read; no stored identity; CSP meta with `script-src 'self'` plus the import map hash and a relay `connect-src` list; refusal to run inside a frame | No fragment after load; two visits show different `userId`; inline script is blocked; framed page shows no accept button |
 | Browser | Shared origin `dvolgyes.github.io` | Service worker scope `/peer-file-send/`; origin-private copies deleted after save | Storage is empty after a completed and after an aborted transfer |
@@ -184,7 +201,7 @@ Signals: untrusted peer and relay input, parsing (tar, JSON, relay messages), fi
 Accepted by the owner, to state in the README: peers and relays see IP addresses, anyone who holds the ID can receive, the sender is not authenticated, some network pairs cannot connect without TURN, and Safari is not tested.
 
 **Open before release (owner: dvolgyes).**
-The ID length, the SHA-256 room-name derivation, the use of the ID as the Trystero password and the chained digest are cryptographic choices.
+The ID lengths and the 64-bit floor, the PBKDF2 room-name and phrase derivations, the use of the ID as the Trystero password and the chained digest are cryptographic choices.
 The owner's rules require a specialist review for them, and the implementing agent is not the specialist.
 Development and local tests can proceed.
 Publication to npm or GitHub Pages waits for one of: a specialist review, or the owner's written decision to publish with a "no security review" statement in the README.
@@ -232,7 +249,7 @@ Nothing is pushed or published without a request.
    An opt-in smoke test (not in pre-commit) meets through the public relays.
 3. **Single file, CLI to CLI.**
    The rest of `protocol.ts`, `transfer.ts`, `digest.ts`, `name.ts`, `text.ts`, CLI source, sink and prompt.
-   Check, all mandatory: a unit test with a throttled sink shows that unacknowledged and queued bytes stay within the window; a 256 MiB random file arrives with an equal SHA-256 (computed by the test) and a peak RSS under a fixed cap on both sides, with the digest off and on; a killed sender leaves no final file; the consent, extra-chunk, memory, name and terminal-text rows of the security table fail without their control.
+   Check, all mandatory: a unit test with a throttled sink shows that unacknowledged and queued bytes stay within the window; a 256 MiB random file arrives with an equal SHA-256 (computed by the test) and a peak RSS under a fixed cap on both sides, with the digest off and on; a killed sender leaves no final file; a connection closed at a random point, on each side in turn, resumes and the file arrives with an equal SHA-256; a resume with a wrong `transfer`, a count above the sent bytes, or a changed source is refused; the consent, extra-chunk, memory, name and terminal-text rows of the security table fail without their control.
    Opt-in: peak RSS for 2 GiB stays within a fixed margin of the 256 MiB value.
 4. **Tar writer and checker.**
    Check: system `tar -tf` lists the sent tree, every corpus entry is refused, every writer output passes the checker, and the symlink tree is refused by the sender.
@@ -245,7 +262,9 @@ Nothing is pushed or published without a request.
    Check: with STUN set to `none` and with all relays unreachable, CLI and page each give the specific cause and the CLI exits non-zero.
 7. **Release preparation.**
    README with the accepted risks, GitHub Pages workflow, `npm pack` content check, provenance configuration, and a TLA+ model as the last check.
-   The model covers `hello`, `offer`, `accept`, `ack`, `end`, `done`, `abort` and `busy`, including `abort` on the control channel racing with chunks on the data channel.
+   The model covers `hello`, `offer`, `accept`, `ack`, `end`, `done`, `abort`, `busy` and `resume`, including `abort` on the control channel racing with chunks on the data channel, and any number of lost connections with resume.
+   Its properties include: the stored file is always a prefix of the source, and a transfer that ends as a success on both sides has the complete content.
+   The close-order model in `tla/TransferClose.tla` is extended with `resume` in increment 3, before the code, so that its errors appear early.
    Blocked on the security item "Open before release".
 
 ## Verification
