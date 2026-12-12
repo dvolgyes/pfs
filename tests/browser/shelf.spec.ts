@@ -132,33 +132,34 @@ test("the database copy is gone after remove and after discard", async ({
 	expect(await page.evaluate(names)).toEqual([]);
 });
 
-test("the commit deletes the database, and the copy stays readable for the download", async ({
+test("the commit keeps the database for the download, and remove deletes it", async ({
 	page,
 }) => {
 	const result = await page.evaluate(async () => {
 		const path = "/src/web/save.js";
 		const { shelved } = await import(path);
+		const ours = async () =>
+			(await indexedDB.databases()).filter((entry) =>
+				entry.name?.startsWith("peer-file-send/incoming/"),
+			).length;
 		const copy = await shelved("a.bin");
 		const data = Uint8Array.from({ length: 2_500_000 }, (_, i) => i & 255);
 		await copy.store.write(data);
-		const before = (await indexedDB.databases()).length;
 		const saved = await copy.store.commit();
-		const after = (await indexedDB.databases()).filter((entry) =>
-			entry.name?.startsWith("peer-file-send/incoming/"),
-		).length;
+		const kept = await ours();
 		const file = await copy.file();
 		const bytes = new Uint8Array(await file.arrayBuffer());
 		const same =
 			bytes.length === data.length &&
 			bytes.every((byte, i) => byte === data[i]);
 		await copy.remove();
-		return { before, saved, after, same };
+		return { saved, kept, same, left: await ours() };
 	});
 	expect(result).toEqual({
-		before: 1,
 		saved: { saved: "a.bin" },
-		after: 0,
+		kept: 1,
 		same: true,
+		left: 0,
 	});
 });
 

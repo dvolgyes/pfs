@@ -137,8 +137,8 @@ export async function staged(name: string): Promise<Staged | Fault> {
 export const cap = 256 * 1024 * 1024;
 
 /**
- * The file sizes for the page database (owner decision, 2026-12-12). The commit reads the whole file into memory, so
- * the page warns above `advised` and refuses above `limit`.
+ * The file sizes for the page database (owner decision, 2026-12-12). Firefox still needs about the file size in memory
+ * for the download from the page database, so the page warns above `advised` and refuses above `limit`.
  */
 export const shelf = { advised: 512_000_000, limit: 2_000_000_000 } as const;
 
@@ -251,9 +251,9 @@ const batch = 1024 * 1024;
 /**
  * Stores the file as Blob parts in a page database of its own, for a browser that denies the page the origin-private
  * file system, as Firefox does in a private window. Firefox keeps such Blobs on disk, so only the last unstored part
- * stays in memory until the commit. A Web Lock marks the database as in use, so that `sweep` in another tab leaves it
- * alone. The commit copies the parts into memory and deletes the database, so the received file takes no storage
- * after it is complete; Firefox cannot read a database Blob after its database is deleted. When that delete fails,
+ * stays in memory. A Web Lock marks the database as in use, so that `sweep` in another tab leaves it alone. The
+ * commit joins the stored Blobs into one file without reading them, so the download reads from disk; Firefox cannot
+ * read a database Blob after its database is deleted, so the database stays until `remove`. When that delete fails,
  * the lock is released all the same, and the next `sweep` deletes the database.
  */
 export async function shelved(name: string): Promise<Staged | Fault> {
@@ -345,19 +345,7 @@ export async function shelved(name: string): Promise<Staged | Fault> {
 					request(reading.objectStore(parts).getAll()),
 				);
 				if ("error" in all) return all;
-				const loaded = await settle(
-					"Reading the copy",
-					(async () => {
-						const blobs: Blob[] = [];
-						for (const blob of all as Blob[])
-							blobs.push(new Blob([await blob.arrayBuffer()]));
-						return blobs;
-					})(),
-				);
-				if ("error" in loaded) return loaded;
-				copy = new File(loaded, name);
-				const left = await drop();
-				if (left) console.warn(left.error);
+				copy = new File(all as Blob[], name);
 				return { saved: name };
 			},
 			discard: remove,

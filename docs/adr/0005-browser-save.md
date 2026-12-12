@@ -114,3 +114,23 @@ Decision of the owner: in such a window the page stores the file in a page datab
 
 Consequences: the transfer itself stays at a few hundred MiB, but the download still needs about the file size in memory, which the warning states.
 A 2 GB file was not received in a private window in a test; only the offer screen was tested at that size.
+
+## Amendment: the download reads from the page database (2026-12-12)
+
+Context: a 1.7 GB file crashed Firefox for Android in a private tab during the download; in a normal tab it arrived.
+The commit read every part into memory and then deleted the database, because Firefox cannot read a database Blob after its database is deleted.
+A 1.7 GB receive in a private window of the Playwright Firefox build measured the resident memory of the browser processes:
+
+| Commit | From 100 % to "Received" | Largest process at "Received" | Largest process during the download | All processes, peak |
+| -- | -- | -- | -- | -- |
+| Reads the parts into memory | 6.9 s | 2.23 GB | 2.2 GB | 4.30 GB |
+| Joins the stored Blobs | 0.3 s | 0.54 GB | 2.18 GB | 2.65 GB |
+
+Decision of the owner: the commit joins the stored Blobs into one file without reading them, and the database stays until the user leaves the screen; `remove` and `sweep` delete it as before.
+While the done screen shows, the file takes disk space twice, in the page database and in the download folder, as on the OPFS path.
+The receiver shows "Saving the file." while the commit runs.
+
+Consequences: the wait after 100 % and about 1.7 GB of the peak are gone, but the download from the page database still makes one Firefox process grow by about the file size.
+The OPFS path did not grow in the same test, so the growth comes from the database Blobs, not from the download itself.
+The warning and the limits stay.
+It is not known whether Firefox for Android now receives 1.7 GB in a private tab.

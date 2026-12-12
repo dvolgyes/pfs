@@ -37,7 +37,7 @@ test.beforeEach(async ({ page, browserName }) => {
 	if (browserName === "chromium") await page.addInitScript(deny);
 });
 
-test("a private window receives into the page database, deletes the database once the file is complete, and starts the download", async ({
+test("a private window receives into the page database, downloads from it, and deletes it on Done", async ({
 	page,
 	hub,
 	dir,
@@ -70,7 +70,7 @@ test("a private window receives into the page database, deletes the database onc
 	const saved = await download;
 	expect(saved.suggestedFilename()).toBe("cli.bin");
 	expect(digest(await readFile((await saved.path()) ?? ""))).toBe(digest(data));
-	expect(await databases(page)).toEqual([]);
+	expect(await databases(page)).toHaveLength(1);
 	const again = page.waitForEvent("download");
 	await page.getByRole("button", { name: "Save the file" }).click();
 	expect(digest(await readFile((await (await again).path()) ?? ""))).toBe(
