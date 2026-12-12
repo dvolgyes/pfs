@@ -1,0 +1,21 @@
+{
+	"name": "peer-file-send",
+	"short_name": "peer-file-send",
+	"description": "Send a file straight from one device to another.",
+	"id": "./",
+	"start_url": "./",
+	"scope": "./",
+	"display": "standalone",
+	"background_color": "#10192c",
+	"theme_color": "#10192c",
+	"icons": [
+		{ "src": "icons/192.png", "sizes": "192x192", "type": "image/png" },
+		{ "src": "icons/512.png", "sizes": "512x512", "type": "image/png" },
+		{
+			"src": "icons/maskable-512.png",
+			"sizes": "512x512",
+			"type": "image/png",
+			"purpose": "maskable"
+		}
+	]
+}

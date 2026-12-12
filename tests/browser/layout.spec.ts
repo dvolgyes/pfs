@@ -26,6 +26,7 @@ function show(page: Page, view: string, stage: string) {
 				byId(name).hidden = name !== view;
 			if (stage !== "") byId(view).dataset.stage = stage;
 			byId("cancel").hidden = view === "home";
+			byId("install").hidden = false;
 			const name = "quarterly-report-final-version-2026-with-appendix.pdf";
 			byId("file-name").textContent = name;
 			byId("file-size").textContent = "123.4 MB";

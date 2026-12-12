@@ -7,7 +7,11 @@
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="dark light">
 <title>peer-file-send</title>
+<meta name="theme-color" content="#10192c" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#edf1fb" media="(prefers-color-scheme: light)">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-180.png">
+<link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="style.css">
 <script src="theme.js"></script>
 <script type="importmap">{}</script>
@@ -19,6 +23,10 @@
 		<svg viewBox="0 0 100 74" aria-hidden="true"><path fill="#ffcc22" transform="rotate(-11 50 37)" d="M10 8H90Q97 8 97 15V28A9 9 0 0 0 97 46V59Q97 66 90 66H10Q3 66 3 59V46A9 9 0 0 0 3 28V15Q3 8 10 8"/><path fill="#101827" d="M17 27H61V21Q61 18 64 20L81 36Q82 37 81 38L64 54Q61 56 61 53V50H36Q31 50 30 44H61V41.5H29Q24 41.5 23 35.5H61V33H22Q17 33 16 28Q16 27 17 27"/></svg>
 		peer-file-send
 	</div>
+	<button id="install" type="button" hidden>
+		<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M5 21h14"/></svg>
+		<span>Install app</span>
+	</button>
 	<button id="theme" type="button" aria-label="Switch to light theme">
 		<svg class="icon sun" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0"/></svg>
 		<svg class="icon moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z"/></svg>

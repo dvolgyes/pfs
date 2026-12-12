@@ -23,6 +23,7 @@ import { type Fetch, fetch, type Shown as Offer } from "../p2p/receiver.ts";
 import { type Serve, serve } from "../p2p/sender.ts";
 import { Awake, screenLock } from "./awake.ts";
 import { offered } from "./files.ts";
+import { installable } from "./install.ts";
 import { choose, follow, keep, key, storage } from "./prefs.ts";
 import { report, reset, type View as Shown, size } from "./progress.ts";
 import {
@@ -604,6 +605,7 @@ function start(): void {
 	});
 	follow(root, store, label);
 	label();
+	installable(byId<HTMLButtonElement>("install"), store !== undefined);
 
 	for (const button of document.querySelectorAll<HTMLElement>("[data-go]"))
 		button.addEventListener("click", () => {

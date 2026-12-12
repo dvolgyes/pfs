@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defaults } from "../dist/src/p2p/config.js";
 
@@ -7,6 +8,7 @@ import { defaults } from "../dist/src/p2p/config.js";
  * Assembles the static page in dist/web from the tsc output, without a bundler (ADR 0004).
  * Vendored ESM sits under vendor/, the page resolves bare specifiers through an inline import map, and the CSP allows
  * that map by its SHA-256. The scanner's wasm file must match the hash that its JavaScript was built for.
+ * The service worker gets the list of the files that the page loads, and a hash of them as its cache version.
  */
 
 const at = (relative) => fileURLToPath(new URL(relative, import.meta.url));
@@ -38,6 +40,8 @@ const policy = [
 	"img-src 'self'",
 	`connect-src 'self' ${relays}`,
 	"media-src 'self'",
+	"manifest-src 'self'",
+	"worker-src 'self'",
 	"base-uri 'none'",
 	"form-action 'none'",
 ].join("; ");
@@ -74,7 +78,14 @@ await cp(
 	`${site}vendor/noble-secp256k1.js`,
 );
 await cp(`${modules}mqtt/dist/mqtt.esm.js`, `${site}vendor/mqtt.js`);
-for (const file of ["style.css", "theme.js", "icon.svg", "fonts"])
+for (const file of [
+	"style.css",
+	"theme.js",
+	"icon.svg",
+	"fonts",
+	"icons",
+	"manifest.webmanifest",
+])
 	await cp(at(`../src/web/${file}`), `${site}${file}`, { recursive: true });
 const page = (await readFile(at("../src/web/index.html"), "utf8"))
 	.replace('content="%CSP%"', `content="${policy}"`)
@@ -85,4 +96,25 @@ const page = (await readFile(at("../src/web/index.html"), "utf8"))
 if (!page.includes(policy) || !page.includes(map))
 	throw new Error("index.html lacks the CSP or the import map placeholder");
 await writeFile(`${site}index.html`, page);
+
+const loaded = /\.(html|js|mjs|css|ttf|wasm|webmanifest)$/;
+const files = (await readdir(site, { recursive: true, withFileTypes: true }))
+	.filter((entry) => entry.isFile())
+	.map((entry) =>
+		relative(site, join(entry.parentPath, entry.name)).replaceAll(sep, "/"),
+	)
+	.filter((file) => loaded.test(file))
+	.sort();
+const hash = createHash("sha256");
+for (const file of files)
+	hash.update(`${file}\0`).update(await readFile(`${site}${file}`));
+const worker = (await readFile(at("../src/web/sw.js"), "utf8"))
+	.replace(
+		'["%FILES%"]',
+		JSON.stringify(files.map((file) => (file === "index.html" ? "./" : file))),
+	)
+	.replace("%VERSION%", hash.digest("hex").slice(0, 16));
+if (worker.includes("%FILES%") || worker.includes("%VERSION%"))
+	throw new Error("sw.js lacks the file list or the version placeholder");
+await writeFile(`${site}sw.js`, worker);
 process.stderr.write(`built ${site}\n`);
