@@ -9,6 +9,10 @@ import { defaults } from "../dist/src/p2p/config.js";
  * Vendored ESM sits under vendor/, the page resolves bare specifiers through an inline import map, and the CSP allows
  * that map by its SHA-256. The scanner's wasm file must match the hash that its JavaScript was built for.
  * The service worker gets the list of the files that the page loads, and a hash of them as its cache version.
+ * licenses/ gets the licence text of the project, of the vendored Trystero adapters and of each npm package that the
+ * page ships (a missing text stops the build), and the Apache-2.0 texts of the zxing-cpp code in the wasm file, kept in
+ * src/web/licenses because no package has them. The QR encoder and the word list keep their notices in their files,
+ * and the fonts have fonts/OFL.txt.
  */
 
 const at = (relative) => fileURLToPath(new URL(relative, import.meta.url));
@@ -26,6 +30,16 @@ const map = JSON.stringify({
 		mqtt: "./vendor/mqtt.js",
 	},
 });
+
+const notices = {
+	"peer-file-send": at("../LICENSE"),
+	trystero: at("../src/vendor/trystero/LICENSE"),
+	"trystero-core": `${modules}@trystero-p2p/core/LICENSE`,
+	"noble-secp256k1": `${modules}@noble/secp256k1/LICENSE`,
+	mqtt: `${modules}mqtt/LICENSE.md`,
+	"barcode-detector": `${modules}barcode-detector/LICENSE`,
+	"zxing-wasm": `${modules}zxing-wasm/LICENSE`,
+};
 
 const relays = Object.values(defaults).flat().join(" ");
 
@@ -70,10 +84,6 @@ await cp(`${modules}@trystero-p2p/core/dist`, `${site}vendor/trystero-core`, {
 	filter: (source) => !source.endsWith(".d.mts"),
 });
 await cp(
-	`${modules}@trystero-p2p/core/LICENSE`,
-	`${site}vendor/trystero-core/LICENSE`,
-);
-await cp(
 	`${modules}@noble/secp256k1/index.js`,
 	`${site}vendor/noble-secp256k1.js`,
 );
@@ -84,9 +94,12 @@ for (const file of [
 	"icon.svg",
 	"fonts",
 	"icons",
+	"licenses",
 	"manifest.webmanifest",
 ])
 	await cp(at(`../src/web/${file}`), `${site}${file}`, { recursive: true });
+for (const [name, source] of Object.entries(notices))
+	await cp(source, `${site}licenses/${name}.txt`);
 const page = (await readFile(at("../src/web/index.html"), "utf8"))
 	.replace('content="%CSP%"', `content="${policy}"`)
 	.replace(

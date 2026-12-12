@@ -155,3 +155,12 @@ The owner judged that 96 bits is not much safer than 64 bits and not much easier
 - The size stays in the salt of the room name, so the derivation and every 64-bit and 128-bit room name do not change.
 - The tool has no release yet, so no 96-bit code must continue to work.
 - The rows for 96 bits in the tables above are history; they do not describe the current code.
+
+## Amendment: page address `/pfs/` (2026-12-12)
+
+The repository is `github.com/dvolgyes/pfs`, so GitHub Pages serves the page at `https://dvolgyes.github.io/pfs/`.
+
+- The CLI link and its QR code start with `https://dvolgyes.github.io/pfs/#`; the fragment format does not change.
+- `appId` stays `github.com/dvolgyes/peer-file-send`: it names the relay topic space, not an address, and a change would bring no benefit.
+- The npm package name stays `peer-file-send`.
+- The tool has no release yet, so no link to the former path must continue to work.

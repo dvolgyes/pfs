@@ -19,7 +19,7 @@ import {
 import { source } from "./source.ts";
 import { report } from "./term.ts";
 
-export const page = "https://dvolgyes.github.io/peer-file-send/";
+export const page = "https://dvolgyes.github.io/pfs/";
 
 /** A new room: the text the user passes on, and the room ID. */
 async function room(values: {

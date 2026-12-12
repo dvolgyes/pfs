@@ -30,7 +30,7 @@ The sections "Tar and receive rules" and "Prior art and references" hold text th
 ```text
 npx peer-file-send send PATH... [--bits 64|128 | --words N] [--message TEXT]
 npx peer-file-send receive CODE|LINK|"WORDS" [-o DIR] [--yes --max-bytes N]
-Web: https://dvolgyes.github.io/peer-file-send/#ID
+Web: https://dvolgyes.github.io/pfs/#ID
 ```
 
 `send` writes the room ID and the link to stdout, and `receive` writes the stored path to stdout.
@@ -196,7 +196,7 @@ Signals: untrusted peer and relay input, parsing (tar, JSON, relay messages), fi
 | Peer to sender | Another peer takes over a resume, or a resume reads past the sent data | `transfer` value known only to the served receiver; sender checks `bytes` against its sent count and the source against the offer | Resume with a wrong `transfer`, with `bytes` above the sent count, and after the source file changed |
 | Peer to sender | Third peer joins | First valid `hello` wins, `busy` to others | Second receiver gets `busy` and no bytes |
 | Browser | ID leak, tracking, page injection, framing | Fragment removed after read; no stored identity; CSP meta with `script-src 'self'` plus the import map hash and a relay `connect-src` list; refusal to run inside a frame | No fragment after load; two visits show different `userId`; inline script is blocked; framed page shows no accept button |
-| Browser | Shared origin `dvolgyes.github.io` | Service worker scope `/peer-file-send/`; origin-private copies deleted after save | Storage is empty after a completed and after an aborted transfer |
+| Browser | Shared origin `dvolgyes.github.io` | Service worker scope `/pfs/`, network first, only the page's own files in its own cache, no transfer data; origin-private copies deleted after save | Storage is empty after a completed and after an aborted transfer; the page works under `/pfs/` and offline |
 | Supply chain | Tampered dependency or release | Exact pins, lockfile, `npm ci`, registry identity check, npm provenance at release | Review at each dependency change |
 
 Accepted by the owner, to state in the README: peers and relays see IP addresses, anyone who holds the ID can receive, the sender is not authenticated, some network pairs cannot connect without TURN, and Safari is not tested.

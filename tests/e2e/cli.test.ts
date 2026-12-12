@@ -154,6 +154,19 @@ test("256 MiB arrive with equal bytes, a verified hash and bounded memory", {
 	}
 });
 
+test("send prints a link to the page on GitHub Pages", {
+	timeout: 20_000,
+}, async (t) => {
+	const { dir, net } = await setup(t);
+	const plain = join(dir, "a.txt");
+	await writeFile(plain, "x");
+	const send = await sender(t, [plain, ...net]);
+	assert.match(
+		send.run.out[1] ?? "",
+		/^https:\/\/dvolgyes\.github\.io\/pfs\/#/,
+	);
+});
+
 test("send has no --digest option", { timeout: 20_000 }, async (t) => {
 	const { dir } = await setup(t);
 	const plain = join(dir, "a.txt");
