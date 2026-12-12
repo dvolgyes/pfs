@@ -9,13 +9,12 @@ export type Parsed =
 export const appId = "github.com/dvolgyes/peer-file-send";
 
 /** The ID sizes in bits that the owner selected; a phrase always gives 128 bits. */
-export const sizes = [64, 96, 128] as const;
+export const sizes = [64, 128] as const;
 export type Bits = (typeof sizes)[number];
 
 const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 const lengths: Readonly<Record<Bits, number>> = {
 	64: 16,
-	96: 22,
 	128: 28,
 };
 const iterations = 600_000;

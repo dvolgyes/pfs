@@ -4,7 +4,7 @@ import { receive } from "./receive.ts";
 import { send } from "./send.ts";
 
 const usage = `Usage:
-  peer-file-send send FILE [--bits 64|96|128 | --words N] [--message TEXT]
+  peer-file-send send FILE [--bits 64|128 | --words N] [--message TEXT]
   peer-file-send receive CODE|LINK|"WORDS" [-o DIR] [--yes --max-bytes N]
 
 Both commands also take:

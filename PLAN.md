@@ -17,7 +17,7 @@ The sections "Tar and receive rules" and "Prior art and references" hold text th
 | -- | -- |
 | Scope of version 1 | CLI and web page, all four directions |
 | `--ssh` identity proof | Dropped; spike S3 (fingerprints) is dropped with it |
-| Room ID | Random ID of 64, 96 or 128 bits (default 128), or a phrase of 4 or more BIP39 words that gives a 128-bit ID; at least about 64 bits of search work, where the slow room-name derivation counts; link and QR code with the ID in the URL fragment (2026-12-11, ADR 0002) |
+| Room ID | Random ID of 64 or 128 bits (default 128; 96 bits removed 2026-12-12), or a phrase of 4 or more BIP39 words that gives a 128-bit ID; at least about 64 bits of search work, where the slow room-name derivation counts; link and QR code with the ID in the URL fragment (2026-12-11, ADR 0002) |
 | No direct path | No TURN; the tool explains the failure |
 | Signaling | One Trystero strategy over trackers, Nostr and MQTT, ported to 0.27, with `mqtt` as a dependency |
 | Node WebRTC | `@webrtc-node/webrtc` (libdatachannel, MPL-2.0) is the target CLI backend, behind a backend interface; werift stays the reference and fallback until the benchmark result is recorded (2026-12-11) |
@@ -28,7 +28,7 @@ The sections "Tar and receive rules" and "Prior art and references" hold text th
 | Lost connection | The peers find each other again, agree on the stored byte count, and continue from there (2026-12-11) |
 
 ```text
-npx peer-file-send send PATH... [--bits 64|96|128 | --words N] [--message TEXT]
+npx peer-file-send send PATH... [--bits 64|128 | --words N] [--message TEXT]
 npx peer-file-send receive CODE|LINK|"WORDS" [-o DIR] [--yes --max-bytes N]
 Web: https://dvolgyes.github.io/peer-file-send/#ID
 ```

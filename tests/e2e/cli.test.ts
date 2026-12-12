@@ -164,6 +164,17 @@ test("send has no --digest option", { timeout: 20_000 }, async (t) => {
 	assert.deepEqual(run.out, []);
 });
 
+test("send takes --bits 64 or 128, not 96", { timeout: 20_000 }, async (t) => {
+	const { dir } = await setup(t);
+	const plain = join(dir, "a.txt");
+	await writeFile(plain, "x");
+	const run = cli(t, ["send", plain, "--bits", "96"]);
+	assert.equal(await run.exit, 2);
+	assert.match(run.err.join(""), /--bits must be one of: 64, 128\./);
+	assert.match(run.err.join(""), /--bits 64\|128 /);
+	assert.deepEqual(run.out, []);
+});
+
 test("a killed sender leaves no final file, and an interrupted receiver deletes its part file", {
 	timeout: limit,
 }, async (t) => {

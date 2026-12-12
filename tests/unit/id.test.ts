@@ -38,7 +38,7 @@ function encode(bytes: Uint8Array): string {
 const zero = encode(new Uint8Array(16));
 
 test("a created ID has the length of its size and parses back", async () => {
-	assert.deepEqual(sizes, [64, 96, 128]);
+	assert.deepEqual(sizes, [64, 128]);
 	for (const bits of sizes) {
 		const ids = new Set<string>();
 		for (let index = 0; index < 30; index++) {
@@ -94,6 +94,7 @@ test("the reader refuses wrong length, foreign characters and wrong check bits",
 		flip(zero),
 		flip(short),
 		encode(new Uint8Array(4)),
+		encode(Uint8Array.from({ length: 12 }, (_, i) => i * 37)),
 		`${zero.slice(0, 26)}\u001b${zero.slice(27)}`,
 	];
 	for (const text of cases) {
@@ -124,7 +125,7 @@ test("the room name is a slow PBKDF2 derivation of the ID bytes and size", async
 		.slice(0, 22);
 	assert.equal(await roomName(zero), expected);
 	const prefix = Uint8Array.from({ length: 8 }, (_, i) => i + 1);
-	const padded = Uint8Array.from({ length: 12 }, (_, i) => (i < 8 ? i + 1 : 0));
+	const padded = Uint8Array.from({ length: 16 }, (_, i) => (i < 8 ? i + 1 : 0));
 	assert.notEqual(
 		await roomName(encode(prefix)),
 		await roomName(encode(padded)),

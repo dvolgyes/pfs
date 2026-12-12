@@ -58,7 +58,6 @@ test("send shows a scannable ticket for each code size", async ({ page }) => {
 	for (const [label, length] of [
 		["128 bits", 28],
 		["64 bits", 16],
-		["96 bits", 22],
 	] as const) {
 		await page.locator("#size label").filter({ hasText: label }).click();
 		await expect(page.locator("#code")).toHaveText(
@@ -124,7 +123,7 @@ test("receive refuses a code with a typing error", async ({ page }) => {
 test("a link opens the receiver and leaves no code in the address", async ({
 	page,
 }) => {
-	const id = await create(96);
+	const id = await create(64);
 	await page.goto(`/#${id}`);
 	await expect(page.locator("#connect-code")).toHaveText(group(id));
 	expect(new URL(page.url()).hash).toBe("");

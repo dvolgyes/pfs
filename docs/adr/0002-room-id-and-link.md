@@ -143,3 +143,15 @@ The fragment is not sent to the web server.
   It adds five symbols outside the alphabet, which are awkward in a URL fragment and in speech.
 - **ID in the URL query.**
   The web server and its logs would see the ID.
+
+## Amendment: 96-bit IDs removed (2026-12-12)
+
+Decision of the owner: a random ID has 64 or 128 bits; the third form stays the phrase of words.
+The owner judged that 96 bits is not much safer than 64 bits and not much easier to read or type than 128 bits.
+
+- `sizes` in `src/core/id.ts` is `[64, 128]`; the reader refuses a text of 22 characters, the former 96-bit length, with the wrong-length error.
+- The CLI accepts `--bits 64` and `--bits 128`; `--bits 96` is a usage error.
+- The page offers 64 bits, 128 bits and words.
+- The size stays in the salt of the room name, so the derivation and every 64-bit and 128-bit room name do not change.
+- The tool has no release yet, so no 96-bit code must continue to work.
+- The rows for 96 bits in the tables above are history; they do not describe the current code.
