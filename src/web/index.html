@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="%CSP%">
 <meta name="referrer" content="no-referrer">
-<meta name="color-scheme" content="light dark">
+<meta name="color-scheme" content="dark light">
 <title>peer-file-send</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
@@ -14,127 +14,163 @@
 <script type="module" src="src/web/main.js"></script>
 </head>
 <body>
-<header class="bar">
-	<button class="mark" type="button" data-go="home">
-		<svg viewBox="0 0 24 16" aria-hidden="true"><path d="M2 2h20v4a2 2 0 0 0 0 4v4H2v-4a2 2 0 0 0 0-4z"/></svg>
+<header>
+	<div class="brand">
+		<svg viewBox="0 0 100 74" aria-hidden="true"><path fill="#ffcc22" transform="rotate(-11 50 37)" d="M10 8H90Q97 8 97 15V28A9 9 0 0 0 97 46V59Q97 66 90 66H10Q3 66 3 59V46A9 9 0 0 0 3 28V15Q3 8 10 8"/><path fill="#101827" d="M17 27H61V21Q61 18 64 20L81 36Q82 37 81 38L64 54Q61 56 61 53V50H36Q31 50 30 44H61V41.5H29Q24 41.5 23 35.5H61V33H22Q17 33 16 28Q16 27 17 27"/></svg>
 		peer-file-send
+	</div>
+	<button id="theme" type="button" aria-label="Switch to light theme">
+		<svg class="icon sun" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0"/></svg>
+		<svg class="icon moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z"/></svg>
 	</button>
-	<button class="round" type="button" popovertarget="settings" aria-label="Settings">
-		<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z"/></svg>
-	</button>
+	<button id="cancel" type="button" hidden>Cancel</button>
 </header>
 
-<div id="settings" popover>
-	<fieldset class="segments">
-		<legend>Theme</legend>
-		<label><input type="radio" name="theme" value="system">System</label>
-		<label><input type="radio" name="theme" value="light">Light</label>
-		<label><input type="radio" name="theme" value="dark">Dark</label>
-	</fieldset>
-</div>
-
 <main>
-	<section id="home">
-		<h1 tabindex="-1">Give a file to another device.</h1>
-		<p class="lede">It goes straight from this browser to the other one. Nothing is uploaded.</p>
-		<div class="ticket-shadow">
-			<button class="hand" id="pick-button" type="button">
-				<span class="hand-main">Send a file</span>
-				<span class="hand-stub" id="drop-hint">or drop it here</span>
+	<section id="home" class="home">
+		<div class="hero">
+			<h1 tabindex="-1">Share files<br>between devices<span>.</span></h1>
+			<p>Choose a file to send, or enter the key from another device.</p>
+		</div>
+		<div>
+			<button class="entry" id="pick-button" type="button">
+				<span class="part"><strong>Send a file</strong><small id="drop-hint">Choose a file or drop it here</small></span>
+				<span class="tear"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3M6 9l6-6 6 6M3 15v4q0 2 2 2h14q2 0 2-2v-4"/></svg></span>
 			</button>
-		</div>
-		<input id="pick" type="file" hidden>
-		<div class="pair">
-			<button type="button" data-go="receive">Receive with a code</button>
-			<button type="button" data-go="scan">Scan a code</button>
+			<input id="pick" type="file" hidden>
+			<form class="entry inbox" id="entry" novalidate>
+				<div class="part">
+					<label for="entry-text">Receive a file</label>
+					<div class="field">
+						<input id="entry-text" type="text" placeholder="Key, link or words" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go">
+						<button class="go" type="submit" aria-label="Receive"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg></button>
+					</div>
+					<p class="feedback" id="feedback" aria-live="polite"></p>
+				</div>
+				<button class="tear" type="button" data-go="scan"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V3h5m8 0h5v5m0 8v5h-5m-8 0H3v-5M7 7h3v3H7zM14 7h3v3h-3zM7 14h3v3H7zM14 14h1v3h2m0-3h.1"/></svg>Scan QR</button>
+			</form>
 		</div>
 	</section>
 
-	<section id="send" hidden>
-		<h2 tabindex="-1">Show this to the receiver</h2>
-		<div class="ticket-shadow">
-			<figure class="ticket" id="ticket">
-				<svg class="qr" id="qr" role="img" aria-label="QR code with the link"><path/></svg>
-				<p class="code" id="code" aria-live="polite"></p>
-				<ol class="words" id="words" hidden></ol>
-				<figcaption class="stub">
-					<span id="file-name"></span>
-					<span id="file-size"></span>
-				</figcaption>
-			</figure>
+	<section id="send" class="flow" data-stage="waiting" hidden>
+		<div class="heading"><span class="dot"></span><h1 id="send-title" tabindex="-1">Waiting for receiver</h1></div>
+		<div class="journey">
+			<div class="ticket" id="ticket">
+				<div class="stub">
+					<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h9l5 5v13H5z M14 3v6h5M9 13h6m-6 4h4"/></svg>
+					<strong id="file-name" dir="auto"></strong>
+					<small id="file-size"></small>
+				</div>
+				<div class="split" data-show="waiting">
+					<svg class="qr" id="qr" role="img" aria-label="QR code with the link"><path/></svg>
+					<div class="side">
+						<div class="key">
+							<div class="tools">
+								<label for="size">Transfer key</label>
+								<select id="size">
+									<option value="64">64 bits</option>
+									<option value="128" selected>128 bits</option>
+									<option value="words">Words</option>
+								</select>
+							</div>
+							<div class="row">
+								<code id="code"></code>
+								<ol class="words" id="words" hidden></ol>
+								<button class="square" id="copy-key" type="button" aria-label="Copy key"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8h13v14H8zM4 16H2V2h13v2"/></svg></button>
+							</div>
+						</div>
+						<label class="note" for="message">Message to receiver <span>(optional)</span>
+							<input id="message" type="text" autocomplete="off" placeholder="Add a note…" dir="auto">
+						</label>
+					</div>
+				</div>
+				<div class="details" data-show="moving done failed">
+					<div id="sent-message" hidden>
+						<p class="eyebrow">Your message</p>
+						<blockquote id="sent-text" dir="auto"></blockquote>
+					</div>
+					<p id="sent-none">No message added.</p>
+				</div>
+			</div>
+			<div class="panel">
+				<div class="flight" data-show="moving done">
+					<div class="row">
+						<b id="send-percent">0%</b>
+						<span class="status"><span data-show="moving">Sending</span><span data-show="done"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg>Sent</span></span>
+					</div>
+					<div class="route" aria-hidden="true"><div class="trail" id="send-trail"><svg viewBox="0 0 40 40" aria-hidden="true"><path fill="#ffcf36" d="M2 17L38 4 24 36l-7-11-8 6 2-9Z"/><path fill="#855713" d="M11 22L32 9 17 25l-8 6Z"/></svg></div></div>
+					<progress class="hide" id="send-progress" aria-label="Sent"></progress>
+					<small id="send-meter"></small>
+				</div>
+				<div class="action" data-show="waiting">
+					<button type="button" id="copy"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a5 5 0 0 1 0-7l4-4a5 5 0 0 1 7 7l-3 3M14 10a5 5 0 0 1 0 7l-4 4a5 5 0 0 1-7-7l3-3"/></svg>Copy link</button>
+					<button class="primary" type="button" id="share" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3M6 9l6-6 6 6M3 15v4q0 2 2 2h14q2 0 2-2v-4"/></svg>Share link</button>
+				</div>
+				<div class="action" data-show="done failed">
+					<button class="primary" type="button" data-go="home">Done</button>
+				</div>
+				<p class="fine" id="send-status" role="status"><svg class="icon tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg>Keep this tab open until the transfer finishes.</p>
+			</div>
 		</div>
-		<fieldset class="segments" id="size">
-			<legend>Code</legend>
-			<label><input type="radio" name="size" value="64">64 bits</label>
-			<label><input type="radio" name="size" value="128" checked>128 bits</label>
-			<label><input type="radio" name="size" value="words">Words</label>
-		</fieldset>
-		<div class="note">
-			<label for="message">Message to the receiver <span>(optional)</span></label>
-			<input id="message" type="text" autocomplete="off" placeholder="Your name, or what the file is">
-		</div>
-		<div class="pair">
-			<button type="button" id="copy">Copy link</button>
-			<button type="button" id="share" hidden>Share link</button>
-		</div>
-		<div class="transfer">
-			<p class="status" id="send-status" role="status"><span class="pulse" aria-hidden="true"></span>Waiting for the receiver.</p>
-			<progress class="gauge" id="send-progress" aria-label="Sent" hidden></progress>
-			<p class="meter" id="send-meter"></p>
-		</div>
-		<button class="quiet" id="send-close" type="button" data-go="home">Cancel</button>
 	</section>
 
-	<section id="receive" hidden>
-		<h2 tabindex="-1">Receive a file</h2>
-		<form id="entry" novalidate>
-			<label for="entry-text">Code, link or words from the sender</label>
-			<textarea id="entry-text" rows="2" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
-			<div class="feedback" id="feedback" aria-live="polite"></div>
-			<button class="primary" type="submit">Receive</button>
-		</form>
-		<button class="quiet" type="button" data-go="home">Cancel</button>
-	</section>
-
-	<section id="scan" hidden>
-		<h2 tabindex="-1">Scan the code</h2>
+	<section id="scan" class="flow" hidden>
+		<div class="heading"><span class="dot"></span><h1 tabindex="-1">Scan the QR code</h1></div>
 		<div class="viewfinder"><video id="video" muted playsinline></video></div>
-		<p class="status" id="scan-status" role="status">Starting the camera</p>
-		<div class="pair">
-			<button type="button" data-go="receive">Enter the code instead</button>
-		</div>
-		<button class="quiet" type="button" data-go="home">Cancel</button>
+		<p class="fine" id="scan-status" role="status">Starting the camera</p>
+		<div class="action"><button type="button" id="type-key">Enter the key instead</button></div>
 	</section>
 
-	<section id="connect" hidden>
-		<h2 tabindex="-1" id="connect-title">Looking for the sender</h2>
-		<div id="room">
-			<p class="code" id="connect-code"></p>
-			<ol class="words" id="connect-words" hidden></ol>
+	<section id="connect" class="flow" data-stage="looking" hidden>
+		<div class="heading"><span class="dot"></span><h1 id="connect-title" tabindex="-1">Looking for the sender</h1></div>
+		<div class="journey">
+			<div class="ticket" id="room">
+				<div class="details">
+					<p class="eyebrow">Transfer key</p>
+					<code id="connect-code"></code>
+					<ol class="words" id="connect-words" hidden></ol>
+				</div>
+			</div>
+			<div class="ticket" id="offer" hidden>
+				<div class="stub">
+					<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h9l5 5v13H5z M14 3v6h5M9 13h6m-6 4h4"/></svg>
+					<strong id="offer-name" dir="auto"></strong>
+					<small id="offer-size"></small>
+				</div>
+				<div class="details">
+					<div id="offer-message" hidden>
+						<p class="eyebrow">Message from sender</p>
+						<blockquote id="offer-text" dir="auto"></blockquote>
+						<p>Sender unverified</p>
+					</div>
+					<p id="offer-none">Sender unverified. No message included.</p>
+				</div>
+			</div>
+			<div class="panel">
+				<div class="flight" data-show="moving done">
+					<div class="row">
+						<b id="receive-percent">0%</b>
+						<span class="status"><span data-show="moving">Receiving</span><span data-show="done"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg>Received</span></span>
+					</div>
+					<div class="route" aria-hidden="true"><div class="trail" id="receive-trail"><svg viewBox="0 0 40 40" aria-hidden="true"><path fill="#ffcf36" d="M2 17L38 4 24 36l-7-11-8 6 2-9Z"/><path fill="#855713" d="M11 22L32 9 17 25l-8 6Z"/></svg></div></div>
+					<progress class="hide" id="receive-progress" aria-label="Received"></progress>
+					<small id="receive-meter"></small>
+				</div>
+				<p class="warning" id="offer-warning" hidden></p>
+				<div class="action" id="choice" hidden>
+					<button type="button" id="refuse">Decline</button>
+					<button class="primary" type="button" id="accept"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg>Accept file</button>
+				</div>
+				<div class="action" data-show="done failed">
+					<button type="button" id="save" hidden>Save the file</button>
+					<button class="primary" type="button" data-go="home">Done</button>
+				</div>
+				<p class="fine" id="receive-status" role="status"><svg class="icon tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg>Keep this tab open. You can check the file before it is saved.</p>
+			</div>
 		</div>
-		<div class="ticket-shadow" id="offer" hidden>
-			<figure class="ticket offer">
-				<p id="offer-message" hidden></p>
-				<figcaption class="stub">
-					<span id="offer-name"></span>
-					<span id="offer-size"></span>
-				</figcaption>
-			</figure>
-		</div>
-		<div class="pair" id="choice" hidden>
-			<button class="primary" type="button" id="accept">Accept</button>
-			<button type="button" id="refuse">Refuse</button>
-		</div>
-		<p class="warning" id="offer-warning" hidden></p>
-		<div class="transfer">
-			<p class="status" id="receive-status" role="status"><span class="pulse" aria-hidden="true"></span>Keep this page open. You can check the file before it is saved.</p>
-			<progress class="gauge" id="receive-progress" aria-label="Received" hidden></progress>
-			<p class="meter" id="receive-meter"></p>
-		</div>
-		<button class="primary" type="button" id="save" hidden>Save the file</button>
-		<button class="quiet" id="connect-close" type="button" data-go="home">Cancel</button>
 	</section>
 </main>
-<noscript><p class="lede">This page needs JavaScript to make the direct connection.</p></noscript>
+<p id="toast" role="status"></p>
+<noscript><p class="fine">This page needs JavaScript to make the direct connection.</p></noscript>
 </body>
 </html>

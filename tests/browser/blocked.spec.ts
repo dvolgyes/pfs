@@ -61,7 +61,7 @@ test("a window that blocks site data receives into memory and starts the downloa
 			}),
 		).toBe("SecurityError");
 		await page
-			.getByRole("button", { name: "Accept" })
+			.getByRole("button", { name: "Accept file" })
 			.click({ timeout: 60_000 });
 		await expect(page.locator("#save")).toBeVisible({ timeout: 60_000 });
 		expect(await send.run.exit, send.run.err.join("")).toBe(0);

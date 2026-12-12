@@ -94,7 +94,6 @@ export async function sender(
 /** Opens the page and receives with `code`, as a user who types it. */
 export async function enter(page: Page, code: string): Promise<void> {
 	await page.goto("/");
-	await page.getByRole("button", { name: "Receive with a code" }).click();
 	await page.locator("#entry-text").fill(code);
 	await page.locator("#entry-text").press("Enter");
 }

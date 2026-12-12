@@ -1,6 +1,7 @@
 /**
- * The page: screens to send, receive and scan, the theme setting, and the link fragment.
- * Peer and user text reaches the page only through textContent and attributes.
+ * The page: screens to send, receive and scan, the saved choices, and the link fragment.
+ * Peer and user text reaches the page only through textContent and attributes. The flow screens show the parts of
+ * their current stage (data-stage) through CSS.
  */
 
 import {
@@ -22,6 +23,7 @@ import { type Fetch, fetch, type Shown as Offer } from "../p2p/receiver.ts";
 import { type Serve, serve } from "../p2p/sender.ts";
 import { Awake, screenLock } from "./awake.ts";
 import { offered } from "./files.ts";
+import { choose, follow, keep, key, storage } from "./prefs.ts";
 import { report, reset, type View as Shown, size } from "./progress.ts";
 import {
 	cap,
@@ -37,11 +39,28 @@ import {
 	sweep,
 	where,
 } from "./save.ts";
-import { type Choice, choose, follow, saved, storage } from "./theme.ts";
 
-type View = "home" | "send" | "receive" | "scan" | "connect";
+type View = "home" | "send" | "scan" | "connect";
+type Flow = "send" | "connect";
+type Stage = "waiting" | "looking" | "deciding" | "moving" | "done" | "failed";
 
-const views: readonly View[] = ["home", "send", "receive", "scan", "connect"];
+const views: readonly View[] = ["home", "send", "scan", "connect"];
+
+const titles: Record<Flow, Partial<Record<Stage, string>>> = {
+	send: {
+		waiting: "Waiting for receiver",
+		moving: "Sending file",
+		done: "File sent",
+		failed: "File not sent",
+	},
+	connect: {
+		looking: "Looking for the sender",
+		deciding: "Accept this file?",
+		moving: "Receiving file",
+		done: "File received",
+		failed: "File not received",
+	},
+};
 
 function byId<T extends HTMLElement>(id: string): T {
 	const node = document.getElementById(id);
@@ -75,23 +94,24 @@ function start(): void {
 	const store = storage();
 	const status = byId<HTMLParagraphElement>("scan-status");
 	const video = byId<HTMLVideoElement>("video");
-	const text = byId<HTMLTextAreaElement>("entry-text");
-	const feedback = byId<HTMLDivElement>("feedback");
+	const text = byId<HTMLInputElement>("entry-text");
+	const feedback = byId<HTMLParagraphElement>("feedback");
 	const submit = byId<HTMLFormElement>("entry").querySelector("button");
 	const copy = byId<HTMLButtonElement>("copy");
 	const share = byId<HTMLButtonElement>("share");
-	const code = byId<HTMLFieldSetElement>("size");
-	const close = byId<HTMLButtonElement>("send-close");
+	const kind = byId<HTMLSelectElement>("size");
+	const cancel = byId<HTMLButtonElement>("cancel");
+	const toast = byId("toast");
 	const note = byId<HTMLInputElement>("message");
 	note.maxLength = limits.message;
 	const sending: Shown = {
 		status: byId("send-status"),
 		bar: byId("send-progress"),
+		percent: byId("send-percent"),
+		trail: byId("send-trail"),
 		meter: byId("send-meter"),
 	};
-	const title = byId("connect-title");
 	const choice = byId("choice");
-	const exit = byId<HTMLButtonElement>("connect-close");
 	const save = byId<HTMLButtonElement>("save");
 	const warning = byId("offer-warning");
 	const awake = new Awake(screenLock);
@@ -100,6 +120,8 @@ function start(): void {
 	const receiving: Shown = {
 		status: byId("receive-status"),
 		bar: byId("receive-progress"),
+		percent: byId("receive-percent"),
+		trail: byId("receive-trail"),
 		meter: byId("receive-meter"),
 	};
 	let file: File | undefined;
@@ -113,12 +135,35 @@ function start(): void {
 	let url: string | undefined;
 	let wanted = "";
 	let address = "";
+	let shownKey = "";
 	let render = 0;
 	let typed = 0;
 	let offers = 0;
 	let tried = false;
+	let fading: ReturnType<typeof setTimeout> | undefined;
 	let stop: (() => void) | undefined;
 	let serving: Serve | undefined;
+
+	/** Shows the header Cancel while a flow can still be stopped. */
+	function guard(): void {
+		const open = views.find((name) => !byId(name).hidden) ?? "home";
+		const step = byId(open).dataset.stage;
+		cancel.hidden = open === "home" || step === "done" || step === "failed";
+	}
+
+	function stage(flow: Flow, name: Stage, title = titles[flow][name]): void {
+		byId(flow).dataset.stage = name;
+		byId(`${flow}-title`).textContent = title ?? "";
+		guard();
+	}
+
+	function tell(message: string): void {
+		clearTimeout(fading);
+		toast.textContent = message;
+		fading = setTimeout(() => {
+			toast.textContent = "";
+		}, 3400);
+	}
 
 	/** Ends the current offer, also one that is still joining the room. */
 	function quit(): void {
@@ -128,19 +173,28 @@ function start(): void {
 		void awake.need("send", false);
 	}
 
-	/** Offers the picked file in the room of `id`; a receiver that joins fixes the code. */
+	/** Shows the sent message, as the sender took it when the receiver joined. */
+	function sent(): void {
+		const message = note.value.trim();
+		byId("sent-message").hidden = message === "";
+		byId("sent-none").hidden = message !== "";
+		byId("sent-text").textContent = message;
+	}
+
+	/** Offers the picked file in the room of `id`; a receiver that joins fixes the key. */
 	function offer(id: string): void {
 		quit();
 		const mine = offers;
-		code.disabled = false;
+		kind.disabled = false;
 		note.disabled = false;
-		close.textContent = "Cancel";
-		reset(sending, "Waiting for the receiver.");
+		stage("send", "waiting");
+		reset(sending, "Keep this tab open until the transfer finishes.");
 		const shown = report(sending);
 		if (file === undefined) return;
 		const named = check(file.name);
 		if (!named.ok) {
 			shown.problem(named.error);
+			stage("send", "failed");
 			return;
 		}
 		void awake.need("send", true);
@@ -151,9 +205,16 @@ function start(): void {
 			report: {
 				...shown,
 				status(text) {
-					code.disabled = true;
+					kind.disabled = true;
 					note.disabled = true;
 					shown.status(text);
+				},
+				progress(stored, total) {
+					if (mine === offers && byId("send").dataset.stage === "waiting") {
+						sent();
+						stage("send", "moving");
+					}
+					shown.progress(stored, total);
 				},
 			},
 		}).then(async (started) => {
@@ -164,9 +225,14 @@ function start(): void {
 			if (mine !== offers) return;
 			serving = undefined;
 			void awake.need("send", false);
-			close.textContent = "Done";
-			if (outcome.ok) shown.settle("Sent. Hash verified by the receiver.");
-			else shown.problem(outcome.error);
+			sent();
+			if (outcome.ok) {
+				shown.settle("Sent. Hash verified by the receiver.");
+				stage("send", "done");
+			} else {
+				shown.problem(outcome.error);
+				stage("send", "failed");
+			}
 		});
 	}
 
@@ -202,16 +268,12 @@ function start(): void {
 	}
 
 	function present(offer: Offer): void {
-		title.textContent = "Accept this file?";
+		stage("connect", "deciding");
 		byId("room").hidden = true;
 		byId("offer").hidden = false;
-		const line = byId("offer-message");
-		const label = document.createElement("small");
-		label.textContent = "Message from the sender, not verified";
-		line.hidden = offer.message === undefined;
-		line.replaceChildren(
-			...(offer.message === undefined ? [] : [label, `“${offer.message}”`]),
-		);
+		byId("offer-message").hidden = offer.message === undefined;
+		byId("offer-none").hidden = offer.message !== undefined;
+		byId("offer-text").textContent = offer.message ?? "";
 		wanted = offer.name;
 		const name = byId("offer-name");
 		name.textContent = offer.name;
@@ -231,15 +293,14 @@ function start(): void {
 		let place: Place | undefined;
 		let refused = false;
 		let limit: string | undefined;
-		title.textContent = "Looking for the sender";
+		stage("connect", "looking");
 		byId("room").hidden = false;
 		byId("offer").hidden = true;
 		choice.hidden = true;
 		warning.hidden = true;
-		exit.textContent = "Cancel";
 		reset(
 			receiving,
-			"Keep this page open. You can check the file before it is saved.",
+			"Keep this tab open. You can check the file before it is saved.",
 		);
 		const shown = report(receiving);
 		void awake.need("receive", true);
@@ -272,7 +333,7 @@ function start(): void {
 					);
 					warning.hidden = false;
 				}
-				shown.status("Check the name and the size, then accept or refuse.");
+				shown.status("Check the filename and size before accepting.");
 				choice.hidden = false;
 				return new Promise<boolean>((resolve) => {
 					const reply = (yes: boolean, picked?: FileSystemFileHandle) => {
@@ -282,6 +343,7 @@ function start(): void {
 						if (mine === fetches) {
 							choice.hidden = true;
 							warning.hidden ||= !yes;
+							if (yes) stage("connect", "moving");
 						}
 						resolve(yes);
 					};
@@ -316,21 +378,26 @@ function start(): void {
 			if (mine !== fetches) return;
 			fetching = undefined;
 			void awake.need("receive", false);
-			exit.textContent = "Done";
 			if (!outcome.ok) {
-				if (refused) shown.settle("Refused.");
-				else shown.problem(limit ?? outcome.error);
+				if (refused) {
+					shown.settle("Declined. No file was transferred.");
+					stage("connect", "failed", "File declined");
+				} else {
+					shown.problem(limit ?? outcome.error);
+					stage("connect", "failed");
+				}
 				return;
 			}
-			title.textContent = "Received";
 			if (kept === undefined) {
 				shown.settle(`Saved as ${outcome.saved}. Hash verified.`);
+				stage("connect", "done");
 				return;
 			}
 			const copy = await kept.file();
 			if (mine !== fetches) return;
 			if ("error" in copy) {
 				shown.problem(copy.error);
+				stage("connect", "failed");
 				return;
 			}
 			url = URL.createObjectURL(copy);
@@ -340,6 +407,7 @@ function start(): void {
 			shown.settle(
 				"Received. Hash verified. The download has started. If the browser blocked it, save the file: the page deletes its copy when you leave this screen.",
 			);
+			stage("connect", "done");
 		});
 	}
 
@@ -350,15 +418,13 @@ function start(): void {
 		if (view !== "send") quit();
 		if (view !== "connect") leave();
 		for (const name of views) byId(name).hidden = name !== view;
+		guard();
 		if (entry === "replace") history.replaceState({ view }, "");
 		else if (entry === "push" && history.state?.view !== view)
 			history.pushState({ view }, "");
-		byId(view).querySelector<HTMLElement>("h1, h2")?.focus();
+		byId(view).querySelector<HTMLElement>("h1")?.focus();
 		if (view === "scan") scan();
-		if (view === "receive") {
-			tried = false;
-			text.focus();
-		}
+		if (view === "home") tried = false;
 	}
 
 	function connect(
@@ -376,10 +442,7 @@ function start(): void {
 
 	async function ticket(): Promise<void> {
 		const mine = ++render;
-		const value =
-			document.querySelector<HTMLInputElement>('input[name="size"]:checked')
-				?.value ?? "128";
-		const bits = sizes.find((bits) => String(bits) === value);
+		const bits = sizes.find((bits) => String(bits) === kind.value);
 		const words = bits === undefined ? phrase() : undefined;
 		const id =
 			words === undefined
@@ -391,6 +454,7 @@ function start(): void {
 		if (mine !== render) return;
 		offer(id);
 		address = link(location.href, id);
+		shownKey = words ?? group(id);
 		const code = encode(address);
 		const qr = byId("qr");
 		qr.setAttribute("viewBox", `-4 -4 ${code.size + 8} ${code.size + 8}`);
@@ -398,10 +462,6 @@ function start(): void {
 		byId("code").textContent = group(id);
 		byId("code").hidden = words !== undefined;
 		fill(byId("words"), words?.split(" "));
-		const ticket = byId("ticket");
-		ticket.classList.remove("printing");
-		void ticket.offsetWidth;
-		ticket.classList.add("printing");
 	}
 
 	async function send(picked: readonly File[]): Promise<void> {
@@ -413,7 +473,6 @@ function start(): void {
 		byId("file-name").textContent = file?.name ?? "";
 		byId("file-size").textContent = size(file?.size ?? 0);
 		byId("file-name").title = file?.name ?? "";
-		copy.textContent = "Copy link";
 		await ticket();
 		show("send");
 	}
@@ -427,7 +486,7 @@ function start(): void {
 		const label = document.createElement("strong");
 		if (entry.kind === "code") {
 			label.textContent = group(entry.id);
-			feedback.replaceChildren("Code ", label);
+			feedback.replaceChildren("Key ", label);
 		} else if (entry.kind === "words") {
 			label.textContent = entry.words.join(" ");
 			feedback.replaceChildren("Reading: ", label);
@@ -443,14 +502,14 @@ function start(): void {
 		if (entry.kind === "code") connect(entry.id);
 		else if (entry.kind === "words" && submit !== null) {
 			submit.disabled = true;
-			submit.textContent = "Reading the words";
+			submit.setAttribute("aria-label", "Reading the words");
 			const found = await fromPhrase(text.value);
 			submit.disabled = false;
-			submit.textContent = "Receive";
+			submit.setAttribute("aria-label", "Receive");
 			if (found.ok) connect(found.id, entry.words);
 		} else {
 			if (entry.kind === "empty")
-				feedback.textContent = "Type the code or the words from the sender.";
+				feedback.textContent = "Type the key or the words from the sender.";
 			text.focus();
 		}
 	}
@@ -466,7 +525,7 @@ function start(): void {
 		status.textContent = "Starting the camera";
 		if (navigator.mediaDevices?.getUserMedia === undefined) {
 			status.textContent =
-				"This browser gives no camera access here. Enter the code instead.";
+				"This browser gives no camera access here. Enter the key instead.";
 			return;
 		}
 		const look = async (): Promise<void> => {
@@ -478,7 +537,7 @@ function start(): void {
 				);
 			if (stream === undefined) {
 				status.textContent =
-					"The camera is not available, or access to it was refused. Enter the code instead.";
+					"The camera is not available, or access to it was refused. Enter the key instead.";
 				return;
 			}
 			if (halt.signal.aborted) return stop?.();
@@ -523,7 +582,7 @@ function start(): void {
 		);
 		const found = await fromLink(`#${fragment}`);
 		if (found.ok) return connect(found.id, undefined, "replace");
-		show("receive", "replace");
+		show("home", "replace");
 		tried = true;
 		text.value = fragment;
 		text.setAttribute("aria-invalid", "true");
@@ -531,31 +590,42 @@ function start(): void {
 		feedback.textContent = `The link is broken. ${found.error}`;
 	}
 
-	for (const input of document.querySelectorAll<HTMLInputElement>(
-		'input[name="theme"]',
-	)) {
-		input.checked = input.value === saved(store);
-		input.addEventListener("change", () =>
-			choose(root, store, input.value as Choice),
+	const flip = byId<HTMLButtonElement>("theme");
+	const label = () =>
+		flip.setAttribute(
+			"aria-label",
+			root.dataset.theme === "dark"
+				? "Switch to light theme"
+				: "Switch to dark theme",
 		);
-	}
-	follow(root, store);
+	flip.addEventListener("click", () => {
+		choose(root, store, root.dataset.theme === "dark" ? "light" : "dark");
+		label();
+	});
+	follow(root, store, label);
+	label();
 
 	for (const button of document.querySelectorAll<HTMLElement>("[data-go]"))
 		button.addEventListener("click", () => {
 			const view = button.dataset.go;
 			if (isView(view)) show(view);
 		});
+	cancel.addEventListener("click", () => show("home"));
+	byId("type-key").addEventListener("click", () => {
+		show("home");
+		text.focus();
+	});
 	const pick = byId<HTMLInputElement>("pick");
 	byId("pick-button").addEventListener("click", () => pick.click());
 	pick.addEventListener("change", () => {
 		void send([...(pick.files ?? [])]);
 		pick.value = "";
 	});
-	for (const input of document.querySelectorAll<HTMLInputElement>(
-		'input[name="size"]',
-	))
-		input.addEventListener("change", () => void ticket());
+	kind.value = key(store);
+	kind.addEventListener("change", () => {
+		keep(store, kind.value);
+		void ticket();
+	});
 
 	const carries = (event: DragEvent) =>
 		event.dataTransfer?.types.includes("Files") === true &&
@@ -568,7 +638,7 @@ function start(): void {
 	});
 	const settle = () => {
 		document.body.classList.remove("dragging");
-		byId("drop-hint").textContent = "or drop it here";
+		byId("drop-hint").textContent = "Choose a file or drop it here";
 	};
 	document.addEventListener("dragleave", (event) => {
 		if (event.relatedTarget === null) settle();
@@ -580,30 +650,21 @@ function start(): void {
 		void send([...(event.dataTransfer?.files ?? [])]);
 	});
 
-	copy.addEventListener("click", () =>
-		navigator.clipboard.writeText(address).then(
-			() => {
-				copy.textContent = "Link copied";
-			},
-			() => {
-				copy.textContent = "Copying is blocked; select the code";
-			},
-		),
-	);
+	const put = (value: string, done: string) =>
+		navigator.clipboard.writeText(value).then(
+			() => tell(done),
+			() => tell("Copying is blocked here. Select the key and copy it."),
+		);
+	copy.addEventListener("click", () => put(address, "Link copied"));
+	byId("copy-key").addEventListener("click", () => put(shownKey, "Key copied"));
 	share.hidden = !("share" in navigator);
 	share.addEventListener("click", () =>
 		navigator.share({ url: address }).then(undefined, (error: Error) => {
-			if (error.name !== "AbortError") share.textContent = "Sharing failed";
+			if (error.name !== "AbortError") tell("Sharing failed");
 		}),
 	);
 
 	text.addEventListener("input", () => void preview());
-	text.addEventListener("keydown", (event) => {
-		if (event.key === "Enter" && !event.shiftKey) {
-			event.preventDefault();
-			byId<HTMLFormElement>("entry").requestSubmit();
-		}
-	});
 	byId("entry").addEventListener("submit", (event) => {
 		event.preventDefault();
 		void receive();
@@ -631,7 +692,7 @@ function start(): void {
 				if (error instanceof DOMException && error.name === "AbortError")
 					return;
 				receiving.status.lastChild?.replaceWith(
-					`The save dialog failed (${error instanceof Error ? error.name : "unknown error"}). Try again, or refuse.`,
+					`The save dialog failed (${error instanceof Error ? error.name : "unknown error"}). Try again, or decline.`,
 				);
 			},
 		);

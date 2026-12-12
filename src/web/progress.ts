@@ -1,6 +1,6 @@
 /**
- * The transfer view of the page: a status line, a progress bar, and a line with the speed and the time left.
- * All text reaches the page through textContent.
+ * The transfer view of the page: a status line, and a flight panel with the percentage, the paper plane on its trail,
+ * and a line with the amount, the speed and the time left. All text reaches the page through textContent.
  */
 
 import { pace } from "../core/pace.ts";
@@ -37,22 +37,36 @@ export function left(seconds: number): string {
 	}).format(value)} left`;
 }
 
+/**
+ * The parts of a transfer view: the status line, a progress element for assistive technology, the percentage, the
+ * trail of the paper plane (its length is the custom property --done), and the meter line.
+ */
 export interface View {
 	readonly status: HTMLElement;
 	readonly bar: HTMLProgressElement;
+	readonly percent: HTMLElement;
+	readonly trail: HTMLElement;
 	readonly meter: HTMLElement;
 }
 
-/** Shows the view as a fresh one: the status text, no bar, and no meter line. */
+function draw(view: View, percent: number): void {
+	view.percent.textContent = `${percent}%`;
+	view.trail.style.setProperty("--done", `${percent}%`);
+}
+
+/** Shows the view as a fresh one: the status text, nothing moved yet, and no meter line. */
 export function reset(view: View, text: string): void {
 	view.status.classList.remove("error", "settled");
 	view.status.lastChild?.replaceWith(text);
-	view.bar.hidden = true;
 	view.bar.removeAttribute("value");
+	draw(view, 0);
 	view.meter.textContent = "";
 }
 
-/** A Report that writes into the view; the meter line changes at most every `every` ms, so that it stays readable. */
+/**
+ * A Report that writes into the view. The percentage and the trail change with each whole percent; the meter line
+ * changes at most every `every` ms, so that it stays readable.
+ */
 export function report(
 	view: View,
 	now = () => performance.now(),
@@ -60,6 +74,7 @@ export function report(
 ): Report & { readonly settle: (text: string) => void } {
 	const speed = pace();
 	let shown = -Infinity;
+	let drawn = -1;
 	const say = (text: string) => view.status.lastChild?.replaceWith(text);
 	return {
 		status(text) {
@@ -73,15 +88,18 @@ export function report(
 		progress(stored, total) {
 			const time = now();
 			speed.add(stored, time);
-			view.bar.hidden = false;
 			view.bar.max = Math.max(total, 1);
 			view.bar.value = stored;
+			const percent = Math.floor((stored / Math.max(total, 1)) * 100);
+			if (percent !== drawn) {
+				drawn = percent;
+				draw(view, percent);
+			}
 			if (time - shown < every && stored < total) return;
 			shown = time;
-			const percent = Math.floor((stored / Math.max(total, 1)) * 100);
 			const { rate, left: rest } = speed.estimate(total);
 			view.meter.textContent = [
-				`${percent}% of ${size(total)}`,
+				`${size(stored)} of ${size(total)}`,
 				...(rate === undefined || stored >= total ? [] : [`${size(rate)}/s`]),
 				...(rest === undefined || stored >= total ? [] : [left(rest)]),
 			].join(", ");

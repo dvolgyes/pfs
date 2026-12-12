@@ -58,7 +58,7 @@ test("scan reads the QR code from the camera and opens the receiver", async ({
 	page,
 }) => {
 	await page.goto("/");
-	await page.getByRole("button", { name: "Scan a code" }).click();
+	await page.getByRole("button", { name: "Scan QR" }).click();
 	await expect(page.locator("#connect-code")).toHaveText(group(id), {
 		timeout: 15_000,
 	});

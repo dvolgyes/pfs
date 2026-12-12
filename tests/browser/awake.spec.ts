@@ -79,9 +79,11 @@ test("the page keeps the screen on while it receives, asks again when it is visi
 	const lock = wake(page);
 	const send = await offered(page, dir, hub, 1024);
 	try {
-		await expect(page.getByRole("button", { name: "Accept" })).toBeVisible({
-			timeout: 60_000,
-		});
+		await expect(page.getByRole("button", { name: "Accept file" })).toBeVisible(
+			{
+				timeout: 60_000,
+			},
+		);
 		expect(await lock.held()).toBe(1);
 		await lock.drop();
 		await page.evaluate(() =>
@@ -89,8 +91,10 @@ test("the page keeps the screen on while it receives, asks again when it is visi
 		);
 		await expect.poll(lock.asked).toBe(2);
 		expect(await lock.held()).toBe(1);
-		await page.getByRole("button", { name: "Refuse" }).click();
-		await expect(page.locator("#receive-status")).toHaveText("Refused.");
+		await page.getByRole("button", { name: "Decline" }).click();
+		await expect(page.locator("#receive-status")).toHaveText(
+			"Declined. No file was transferred.",
+		);
 		await expect.poll(lock.held).toBe(0);
 		expect(await send.run.exit).toBe(1);
 	} finally {

@@ -21,7 +21,7 @@ test("the page sends a file and a message to the CLI, with progress", async ({
 		buffer: data,
 	});
 	await expect(page.locator("#code")).not.toBeEmpty();
-	await page.getByLabel("Message to the receiver").fill("  Ann: the notes ");
+	await page.getByLabel("Message to receiver").fill("  Ann: the notes ");
 	const code = (await page.locator("#code").textContent()) ?? "";
 	const receiver = cli([
 		"receive",
@@ -36,16 +36,20 @@ test("the page sends a file and a message to the CLI, with progress", async ({
 		...relayArgs(hub),
 	]);
 	try {
-		await expect(page.locator("#send-progress")).toBeVisible({
+		await expect(page.locator("#send .flight")).toBeVisible({
 			timeout: 60_000,
 		});
-		await expect(page.getByLabel("Message to the receiver")).toBeDisabled();
+		await expect(page.getByLabel("Message to receiver")).toBeDisabled();
 		await expect(page.locator("#send-status")).toHaveText(
 			"Sent. Hash verified by the receiver.",
 			{
 				timeout: 60_000,
 			},
 		);
+		await expect(
+			page.getByRole("heading", { name: "File sent" }),
+		).toBeVisible();
+		await expect(page.locator("#sent-text")).toHaveText("Ann: the notes");
 		expect(await receiver.exit, receiver.err.join("")).toBe(0);
 		expect(receiver.err.join("")).toContain(
 			'"page.bin", 8.0 MiB, with the message "Ann: the notes" (not verified).',
@@ -125,15 +129,19 @@ test.describe("the page receives from the CLI", () => {
 			await expect(page.locator("#offer-name")).toHaveText("cli.bin", {
 				timeout: 60_000,
 			});
-			await expect(page.locator("#offer-message")).toHaveText(
-				"Message from the sender, not verified“Ann: the notes”",
+			await expect(page.locator("#offer-text")).toHaveText("Ann: the notes");
+			await expect(page.locator("#offer-message")).toContainText(
+				"Sender unverified",
 			);
 			await expect(page.locator("#offer-size")).toHaveText("8.4 MB");
-			await page.getByRole("button", { name: "Accept" }).click();
+			await page.getByRole("button", { name: "Accept file" }).click();
 			await expect(page.locator("#receive-status")).toHaveText(
 				"Saved as picked-cli.bin. Hash verified.",
 				{ timeout: 60_000 },
 			);
+			await expect(
+				page.getByRole("heading", { name: "File received" }),
+			).toBeVisible();
 			expect(await send.run.exit, send.run.err.join("")).toBe(0);
 		} finally {
 			send.run.child.kill("SIGKILL");
@@ -163,7 +171,7 @@ test.describe("the page receives from the CLI", () => {
 				timeout: 60_000,
 			});
 			await expect(page.locator("#offer-message")).toBeHidden();
-			await page.getByRole("button", { name: "Accept" }).click();
+			await page.getByRole("button", { name: "Accept file" }).click();
 			await expect(page.locator("#save")).toBeVisible({ timeout: 60_000 });
 			expect(await send.run.exit, send.run.err.join("")).toBe(0);
 		} finally {
@@ -187,16 +195,21 @@ test.describe("the page receives from the CLI", () => {
 		await expect.poll(() => incoming(page)).toEqual([]);
 	});
 
-	test("refuses when the user refuses", async ({ page, hub, dir }) => {
+	test("refuses when the user declines", async ({ page, hub, dir }) => {
 		const file = join(dir, "cli.bin");
 		await writeFile(file, randomBytes(1024));
 		const send = await sender(file, hub);
 		try {
 			await enter(page, send.code);
 			await page
-				.getByRole("button", { name: "Refuse" })
+				.getByRole("button", { name: "Decline" })
 				.click({ timeout: 60_000 });
-			await expect(page.locator("#receive-status")).toHaveText("Refused.");
+			await expect(page.locator("#receive-status")).toHaveText(
+				"Declined. No file was transferred.",
+			);
+			await expect(
+				page.getByRole("heading", { name: "File declined" }),
+			).toBeVisible();
 			expect(await send.run.exit).toBe(1);
 			expect(send.run.err.join("")).toMatch(/refused/);
 		} finally {
@@ -244,7 +257,7 @@ test.describe("the page receives from the CLI", () => {
 			await page.addInitScript(undialog);
 			await enter(page, send.code);
 			await page
-				.getByRole("button", { name: "Accept" })
+				.getByRole("button", { name: "Accept file" })
 				.click({ timeout: 60_000 });
 			await expect
 				.poll(() =>
@@ -293,40 +306,46 @@ test("the page deletes copies that no open page holds, and keeps held ones", asy
 test.describe("the progress view", () => {
 	test.use({ locale: "en-US" });
 
-	test("shows the share, the speed and the time left, and only the share at the end", async ({
+	test("shows the share at once, the amount, speed and time left at most twice a second, and only the amount at the end", async ({
 		page,
 	}) => {
 		await page.goto("/");
 		const lines = await page.evaluate(async () => {
 			const url = "/src/web/progress.js";
 			const { report } = await import(url);
+			const byId = (id: string) => document.getElementById(id) as HTMLElement;
 			const view = {
-				status: document.getElementById("send-status"),
-				bar: document.getElementById("send-progress") as HTMLProgressElement,
-				meter: document.getElementById("send-meter"),
+				status: byId("send-status"),
+				bar: byId("send-progress") as HTMLProgressElement,
+				percent: byId("send-percent"),
+				trail: byId("send-trail"),
+				meter: byId("send-meter"),
 			};
+			const look = () => [
+				view.percent.textContent,
+				view.trail.style.getPropertyValue("--done"),
+				view.meter.textContent,
+				view.bar.value,
+			];
 			let time = 0;
 			const shown = report(view, () => time);
 			const seen: unknown[] = [];
 			shown.progress(0, 10_000_000);
 			time = 1000;
 			shown.progress(2_000_000, 10_000_000);
-			seen.push(view.meter?.textContent, view.bar.value, view.bar.hidden);
+			seen.push(look());
 			time = 1100;
 			shown.progress(3_000_000, 10_000_000);
-			seen.push(view.meter?.textContent, view.bar.value);
+			seen.push(look());
 			time = 5000;
 			shown.progress(10_000_000, 10_000_000);
-			seen.push(view.meter?.textContent);
+			seen.push(look());
 			return seen;
 		});
 		expect(lines).toEqual([
-			"20% of 10 MB, 2 MB/s, 4 seconds left",
-			2_000_000,
-			false,
-			"20% of 10 MB, 2 MB/s, 4 seconds left",
-			3_000_000,
-			"100% of 10 MB",
+			["20%", "20%", "2 MB of 10 MB, 2 MB/s, 4 seconds left", 2_000_000],
+			["30%", "30%", "2 MB of 10 MB, 2 MB/s, 4 seconds left", 3_000_000],
+			["100%", "100%", "10 MB of 10 MB", 10_000_000],
 		]);
 	});
 });

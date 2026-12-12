@@ -58,7 +58,7 @@ test("a private window receives into the page database, starts the download, and
 			),
 		).toBe("SecurityError");
 		await page
-			.getByRole("button", { name: "Accept" })
+			.getByRole("button", { name: "Accept file" })
 			.click({ timeout: 60_000 });
 		await expect(page.locator("#offer-warning")).toBeHidden();
 		await expect(page.locator("#save")).toBeVisible({ timeout: 60_000 });
@@ -84,7 +84,7 @@ test("a private window asks without a warning for a file of 512 MB", async ({
 	try {
 		await expect(page.locator("#choice")).toBeVisible({ timeout: 60_000 });
 		await expect(page.locator("#offer-warning")).toBeHidden();
-		await page.getByRole("button", { name: "Refuse" }).click();
+		await page.getByRole("button", { name: "Decline" }).click();
 		expect(await send.run.exit).toBe(1);
 	} finally {
 		send.run.child.kill("SIGKILL");
@@ -102,8 +102,10 @@ test("a private window asks with a memory warning for a file over 512 MB, up to 
 		await expect(page.locator("#offer-warning")).toHaveText(
 			"Warning: in private mode, the maximum file size is 2 GB; below 512 MB is recommended. Your file is 2 GB, so the browser might run out of memory.",
 		);
-		await expect(page.getByRole("button", { name: "Accept" })).toBeEnabled();
-		await page.getByRole("button", { name: "Refuse" }).click();
+		await expect(
+			page.getByRole("button", { name: "Accept file" }),
+		).toBeEnabled();
+		await page.getByRole("button", { name: "Decline" }).click();
 		expect(await send.run.exit).toBe(1);
 	} finally {
 		send.run.child.kill("SIGKILL");

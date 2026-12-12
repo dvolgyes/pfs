@@ -34,6 +34,7 @@ const policy = [
 	"default-src 'none'",
 	`script-src 'self' 'sha256-${sha256(map, "base64")}' 'wasm-unsafe-eval'`,
 	"style-src 'self'",
+	"font-src 'self'",
 	"img-src 'self'",
 	`connect-src 'self' ${relays}`,
 	"media-src 'self'",
@@ -73,8 +74,8 @@ await cp(
 	`${site}vendor/noble-secp256k1.js`,
 );
 await cp(`${modules}mqtt/dist/mqtt.esm.js`, `${site}vendor/mqtt.js`);
-for (const file of ["style.css", "theme.js", "icon.svg"])
-	await cp(at(`../src/web/${file}`), `${site}${file}`);
+for (const file of ["style.css", "theme.js", "icon.svg", "fonts"])
+	await cp(at(`../src/web/${file}`), `${site}${file}`, { recursive: true });
 const page = (await readFile(at("../src/web/index.html"), "utf8"))
 	.replace('content="%CSP%"', `content="${policy}"`)
 	.replace(

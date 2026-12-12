@@ -1,52 +1,84 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
+import { test } from "./peers.ts";
 
 const theme = (page: Page) =>
 	page.evaluate(() => document.documentElement.dataset.theme);
 
-async function choose(page: Page, name: string): Promise<void> {
-	await page.locator("#settings label").filter({ hasText: name }).click();
-	await expect(page.getByLabel(name)).toBeChecked();
-}
-
 for (const scheme of ["light", "dark"] as const)
-	test(`follows the ${scheme} system theme without a saved choice`, async ({
+	test(`follows the ${scheme} system theme without a saved choice, also when it changes`, async ({
 		page,
 	}) => {
+		const other = scheme === "light" ? "dark" : "light";
 		await page.emulateMedia({ colorScheme: scheme });
 		await page.goto("/");
 		expect(await theme(page)).toBe(scheme);
-		await expect(page.locator(`input[value="system"]`)).toBeChecked();
+		await expect(
+			page.getByRole("button", { name: `Switch to ${other} theme` }),
+		).toBeVisible();
+		await page.emulateMedia({ colorScheme: other });
+		await expect.poll(() => theme(page)).toBe(other);
+		await expect(
+			page.getByRole("button", { name: `Switch to ${scheme} theme` }),
+		).toBeVisible();
+		expect(await page.evaluate(() => localStorage.length)).toBe(0);
 	});
 
-test("keeps a chosen theme across a reload, against the system theme", async ({
+test("keeps a toggled theme across a reload, against the system theme", async ({
 	page,
 }) => {
 	await page.emulateMedia({ colorScheme: "light" });
 	await page.goto("/");
-	await page.getByRole("button", { name: "Settings" }).click();
-	await choose(page, "Dark");
+	await page.getByRole("button", { name: "Switch to dark theme" }).click();
 	expect(await theme(page)).toBe("dark");
 	await page.reload();
 	expect(await theme(page)).toBe("dark");
-	await page.getByRole("button", { name: "Settings" }).click();
-	await expect(page.getByLabel("Dark")).toBeChecked();
+	await expect(
+		page.getByRole("button", { name: "Switch to light theme" }),
+	).toBeVisible();
 	expect(await page.evaluate(() => Object.keys(localStorage).join(","))).toBe(
 		"peer-file-send.theme",
 	);
 });
 
-test("follows system changes again after the System choice", async ({
+async function pick(page: Page): Promise<void> {
+	await page.locator("#pick").setInputFiles({
+		name: "notes.txt",
+		mimeType: "text/plain",
+		buffer: Buffer.alloc(100),
+	});
+}
+
+test("keeps the chosen key kind across a reload", async ({
 	page,
+	hub: _relays,
 }) => {
-	await page.emulateMedia({ colorScheme: "light" });
 	await page.goto("/");
-	await page.getByRole("button", { name: "Settings" }).click();
-	await choose(page, "Dark");
-	await choose(page, "System");
-	expect(await theme(page)).toBe("light");
-	await page.emulateMedia({ colorScheme: "dark" });
-	await expect.poll(() => theme(page)).toBe("dark");
-	expect(await page.evaluate(() => localStorage.length)).toBe(0);
+	await pick(page);
+	await page.getByLabel("Transfer key").selectOption({ label: "Words" });
+	await expect(page.locator("#words li")).toHaveCount(4);
+	await page.reload();
+	await pick(page);
+	await expect(page.getByLabel("Transfer key")).toHaveValue("words");
+	await expect(page.locator("#words li")).toHaveCount(4);
+	await expect(page.locator("#code")).toBeHidden();
+	expect(await page.evaluate(() => localStorage["peer-file-send.key"])).toBe(
+		"words",
+	);
+});
+
+test("an unknown saved key kind gives a 128-bit key", async ({
+	page,
+	hub: _relays,
+}) => {
+	await page.addInitScript(() =>
+		localStorage.setItem("peer-file-send.key", "96"),
+	);
+	await page.goto("/");
+	await pick(page);
+	await expect(page.getByLabel("Transfer key")).toHaveValue("128");
+	await expect(page.locator("#code")).toHaveText(
+		/^[0-9A-Z]{4}(-[0-9A-Z]{4}){6}$/,
+	);
 });
 
 test("a saved light choice ignores a dark system theme", async ({ page }) => {
