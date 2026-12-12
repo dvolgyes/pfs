@@ -39,7 +39,7 @@ npx peer-file-send license              # lists the licences of all dependencies
 - Anyone who has the key can receive the file, and the page cannot check who the sender is.
 - Some network pairs cannot connect directly, and there is no TURN relay as a fallback.
 - Safari is not tested.
-- The cryptographic choices have not had an independent security review yet.
+- No security review: no independent specialist has reviewed the code or its cryptographic choices (key sizes, key derivation, the hash check), and none is planned.
 
 ## Licence
 

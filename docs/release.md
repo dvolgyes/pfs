@@ -6,7 +6,7 @@ The workflow checks the registry signatures of the pinned dependencies, builds, 
 The package ships `npm-shrinkwrap.json`, so npm installs exactly the tested dependency tree, the indirect dependencies included.
 Yarn, pnpm and Bun ignore that file.
 
-Before the first release, `PLAN.md` (section "Security") requires a specialist security review, or the owner's written "no security review" statement in the README.
+The owner decided to publish with no security review; `PLAN.md` (section "Security") and the README record it.
 
 ## One-time setup
 

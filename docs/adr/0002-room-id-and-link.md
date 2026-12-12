@@ -1,7 +1,8 @@
 # ADR 0002: Room ID, derived room name, and link
 
 Date: 2026-12-11.
-Status: accepted for development; **not reviewed by a cryptography specialist**, which the release gate in `PLAN.md` requires.
+Status: accepted; **not reviewed by a cryptography specialist**.
+On 2026-12-12 the owner decided to release without that review (`PLAN.md`, section "Security").
 
 ## Context
 

@@ -201,11 +201,12 @@ Signals: untrusted peer and relay input, parsing (tar, JSON, relay messages), fi
 
 Accepted by the owner, to state in the README: peers and relays see IP addresses, anyone who holds the ID can receive, the sender is not authenticated, some network pairs cannot connect without TURN, and Safari is not tested.
 
-**Open before release (owner: dvolgyes).**
+**Release without a security review (owner: dvolgyes, decided 2026-12-12).**
 The ID lengths and the 64-bit floor, the PBKDF2 room-name and phrase derivations, the use of the ID as the Trystero password and the chained digest are cryptographic choices.
 The owner's rules require a specialist review for them, and the implementing agent is not the specialist.
-Development and local tests can proceed.
-Publication to npm or GitHub Pages waits for one of: a specialist review, or the owner's written decision to publish with a "no security review" statement in the README.
+Publication to npm or GitHub Pages needed one of: a specialist review, or the owner's written decision to publish with a "no security review" statement in the README.
+On 2026-12-12 the owner decided to publish with no security review, and the README states it.
+The owner accepts the residual risk of these choices.
 
 ## Unknowns to test first
 
