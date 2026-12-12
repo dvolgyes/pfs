@@ -103,7 +103,7 @@ export async function receive(args: string[]): Promise<number | Misuse> {
 	);
 	const outcome = await fetching.outcome;
 	if (outcome.ok) {
-		stderr.status("Received.");
+		stderr.status("Received. Hash verified.");
 		process.stdout.write(`${outcome.saved}\n`);
 	} else stderr.problem(outcome.error);
 	return signal ?? (outcome.ok ? 0 : 1);

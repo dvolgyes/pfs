@@ -40,9 +40,12 @@ test("the page sends a file and a message to the CLI, with progress", async ({
 			timeout: 60_000,
 		});
 		await expect(page.getByLabel("Message to the receiver")).toBeDisabled();
-		await expect(page.locator("#send-status")).toHaveText("Sent.", {
-			timeout: 60_000,
-		});
+		await expect(page.locator("#send-status")).toHaveText(
+			"Sent. Hash verified by the receiver.",
+			{
+				timeout: 60_000,
+			},
+		);
 		expect(await receiver.exit, receiver.err.join("")).toBe(0);
 		expect(receiver.err.join("")).toContain(
 			'"page.bin", 8.0 MiB, with the message "Ann: the notes" (not verified).',
@@ -128,7 +131,7 @@ test.describe("the page receives from the CLI", () => {
 			await expect(page.locator("#offer-size")).toHaveText("8.4 MB");
 			await page.getByRole("button", { name: "Accept" }).click();
 			await expect(page.locator("#receive-status")).toHaveText(
-				"Saved as picked-cli.bin.",
+				"Saved as picked-cli.bin. Hash verified.",
 				{ timeout: 60_000 },
 			);
 			expect(await send.run.exit, send.run.err.join("")).toBe(0);

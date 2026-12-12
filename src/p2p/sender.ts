@@ -34,7 +34,6 @@ export type Outcome =
 export interface Serving {
 	readonly join: Omit<Options, "role" | "handlers">;
 	readonly file: Offered;
-	readonly digest: boolean;
 	/** The SHA-256 for the chained digest; `crypto.subtle` when absent. */
 	readonly hash?: Hash;
 	/** The sender's message, read when a receiver joins, so that the page can take it until then. */
@@ -114,12 +113,11 @@ export async function serve(options: Serving): Promise<Serve> {
 	const run = async (line: Line, from: number) => {
 		if (!(await file.unchanged()))
 			return abort("The file changed after the offer.");
-		const digest = !options.digest
-			? undefined
-			: from === 0
+		const digest =
+			from === 0
 				? chain(options.hash ?? sha256)
 				: await chainTo(file, from, options.hash ?? sha256);
-		if (digest && "error" in digest) return abort(digest.error);
+		if ("error" in digest) return abort(digest.error);
 		if (!(await line.open)) {
 			if (phase === "sending") paused({ type: "closed", sent, acked: from });
 			return;
@@ -129,17 +127,18 @@ export async function serve(options: Serving): Promise<Serve> {
 			source: file,
 			bytes: file.bytes,
 			from,
-			...(digest ? { chain: digest } : {}),
+			chain: digest,
 			flow,
 			progress: (count) => report.progress(count.acked, file.bytes),
 		});
 		if (phase !== "sending") return;
 		if (result.type === "closed") return paused(result);
 		if (result.type === "failed") return abort(result.reason);
-		if (result.complete) {
+		if (result.complete && result.digestMatch === true) {
 			report.progress(file.bytes, file.bytes);
 			return finish({ ok: true });
 		}
+		if (result.complete) return abort("The receiver did not check the hash.");
 		return finish({
 			ok: false,
 			error:
@@ -208,7 +207,7 @@ export async function serve(options: Serving): Promise<Serve> {
 						type: "offer",
 						name: file.name,
 						bytes: file.bytes,
-						digest: options.digest,
+						digest: true,
 						...(first ? { transfer } : {}),
 						...(message === undefined ? {} : { message }),
 					})

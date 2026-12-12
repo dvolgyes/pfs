@@ -59,7 +59,6 @@ export async function send(args: string[]): Promise<number | Misuse> {
 			bits: { type: "string" },
 			words: { type: "string" },
 			message: { type: "string" },
-			digest: { type: "boolean", default: false },
 		},
 	});
 	if (misused(parsed)) return parsed;
@@ -98,7 +97,6 @@ export async function send(args: string[]): Promise<number | Misuse> {
 	const serving = await serve({
 		join: { ...join, id: made.id },
 		file: { ...file, name: named.name },
-		digest: values.digest,
 		hash: native,
 		...(message === undefined ? {} : { message: () => message }),
 		report: stderr,
@@ -108,7 +106,7 @@ export async function send(args: string[]): Promise<number | Misuse> {
 	);
 	const outcome = await serving.outcome;
 	await file.close();
-	if (outcome.ok) stderr.status("Sent.");
+	if (outcome.ok) stderr.status("Sent. Hash verified by the receiver.");
 	else stderr.problem(outcome.error);
 	return signal ?? (outcome.ok ? 0 : 1);
 }

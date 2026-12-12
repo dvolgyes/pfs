@@ -21,14 +21,14 @@ The sections "Tar and receive rules" and "Prior art and references" hold text th
 | No direct path | No TURN; the tool explains the failure |
 | Signaling | One Trystero strategy over trackers, Nostr and MQTT, ported to 0.27, with `mqtt` as a dependency |
 | Node WebRTC | `@webrtc-node/webrtc` (libdatachannel, MPL-2.0) is the target CLI backend, behind a backend interface; werift stays the reference and fallback until the benchmark result is recorded (2026-12-11) |
-| Integrity | Byte count by default; optional chained native digest, off by default; measure the speed of both |
+| Integrity | Byte count and the chained native digest, always on; a finished transfer shows "Hash verified" (2026-12-12, ADR 0003) |
 | Dev tools | `typescript`, `@playwright/test`, `@biomejs/biome`; Node's test runner; no Vite, no vitest |
 | Name and run | npm package `peer-file-send`, one binary with subcommands, started with `npx` |
 | Licence | MIT |
 | Lost connection | The peers find each other again, agree on the stored byte count, and continue from there (2026-12-11) |
 
 ```text
-npx peer-file-send send PATH... [--bits 64|96|128 | --words N] [--message TEXT] [--digest]
+npx peer-file-send send PATH... [--bits 64|96|128 | --words N] [--message TEXT]
 npx peer-file-send receive CODE|LINK|"WORDS" [-o DIR] [--yes --max-bytes N]
 Web: https://dvolgyes.github.io/peer-file-send/#ID
 ```
@@ -144,12 +144,12 @@ When the peers meet again, the receiver sends `resume {transfer, bytes}`, where 
 The sender accepts it only when `transfer` matches, `bytes` is not more than the bytes it has sent, and the source has the same size and modification time as at the offer; otherwise it sends `abort` with the reason.
 On acceptance, the receiver cuts its file to `bytes`, the sender continues from `bytes`, and the window starts again from that point.
 Any other peer gets `busy`, as before.
-With the digest on, both sides compute the chain again from their stored bytes, so the chain is defined over fixed 64 KiB blocks of the content, not over messages.
+On a resume, both sides compute the chain again from their stored bytes, so the chain is defined over fixed 64 KiB blocks of the content, not over messages.
 The page can resume only on a save path that can reopen its file (File System Access or the origin-private file system); a service-worker download stream cannot continue, so there the page reports the failure.
 
 **Integrity.**
-Default: the receiver compares the stored byte count with the offer; DTLS gives the transport integrity.
-Optional (`--digest`, a checkbox on the page, off by default): both sides compute `R0 = SHA-256("peer-file-send|chain|v1")` and `Ri = SHA-256(R(i-1) || chunk i)` with native `crypto.subtle`, and the receiver compares the last value with `end.digest`.
+The receiver compares the stored byte count with the offer; DTLS gives the transport integrity.
+Always on since 2026-12-12 (ADR 0003): both sides compute `R0 = SHA-256("peer-file-send|chain|v1")` and `Ri = SHA-256(R(i-1) || chunk i)` with native `crypto.subtle`, and the receiver compares the last value with `end.digest`.
 The chained value detects faults in our own chunk and sink code.
 It is not a security control and it does not equal `sha256sum` of the file.
 

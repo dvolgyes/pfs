@@ -147,7 +147,6 @@ function start(): void {
 		void serve({
 			join: { id, relays: defaults, stun },
 			file: offered(file, named.name),
-			digest: false,
 			message: () => note.value.trim() || undefined,
 			report: {
 				...shown,
@@ -166,7 +165,7 @@ function start(): void {
 			serving = undefined;
 			void awake.need("send", false);
 			close.textContent = "Done";
-			if (outcome.ok) shown.settle("Sent.");
+			if (outcome.ok) shown.settle("Sent. Hash verified by the receiver.");
 			else shown.problem(outcome.error);
 		});
 	}
@@ -325,7 +324,7 @@ function start(): void {
 			}
 			title.textContent = "Received";
 			if (kept === undefined) {
-				shown.settle(`Saved as ${outcome.saved}.`);
+				shown.settle(`Saved as ${outcome.saved}. Hash verified.`);
 				return;
 			}
 			const copy = await kept.file();
@@ -339,7 +338,7 @@ function start(): void {
 			save.hidden = false;
 			download();
 			shown.settle(
-				"Received, and the download has started. If the browser blocked it, save the file: the page deletes its copy when you leave this screen.",
+				"Received. Hash verified. The download has started. If the browser blocked it, save the file: the page deletes its copy when you leave this screen.",
 			);
 		});
 	}

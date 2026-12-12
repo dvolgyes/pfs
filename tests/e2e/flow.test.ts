@@ -4,7 +4,7 @@ import { type TestContext, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { backends } from "../../src/cli/backend.ts";
 import { create } from "../../src/core/id.ts";
-import type { Control } from "../../src/core/protocol.ts";
+import { type Control, transferValue } from "../../src/core/protocol.ts";
 import { flow, receive } from "../../src/core/transfer.ts";
 import type { Relays } from "../../src/p2p/config.ts";
 import { type Fetching, fetch, type Store } from "../../src/p2p/receiver.ts";
@@ -91,7 +91,6 @@ async function pair(
 	t: TestContext,
 	data: Uint8Array,
 	options: {
-		digest?: boolean;
 		sink?: Kept;
 		decide?: Fetching["decide"];
 		sent?: ReturnType<typeof file>;
@@ -109,7 +108,6 @@ async function pair(
 	const sender = await serve({
 		join: { id, relays: list, stun: [], polyfill: sendSide.polyfill },
 		file: source,
-		digest: options.digest ?? false,
 		...(options.message === undefined
 			? {}
 			: { message: () => options.message }),
@@ -136,22 +134,101 @@ async function pair(
 	return { sender, receiver, sink, source, offers, log, sendSide, receiveSide };
 }
 
-for (const digest of [false, true]) {
-	test(`a file arrives whole with the digest ${digest ? "on" : "off"}`, async (t) => {
-		const data = randomBytes(3 * 1024 * 1024 + 123);
-		const { sender, receiver, sink, offers } = await pair(t, data, {
-			digest,
-			message: "Ann\u001b[31m",
-		});
-		assert.deepEqual(await sender.outcome, { ok: true });
-		assert.deepEqual(await receiver.outcome, { ok: true, saved: "kept" });
-		assert.ok(Buffer.from(sink.data()).equals(data));
-		assert.equal(sink.state(), "committed");
-		assert.deepEqual(offers, [
-			{ name: "a.bin", bytes: data.length, digest, message: "Ann�[31m" },
-		]);
+test("a file arrives whole and both sides check its hash", async (t) => {
+	const data = randomBytes(3 * 1024 * 1024 + 123);
+	const { sender, receiver, sink, offers } = await pair(t, data, {
+		message: "Ann\u001b[31m",
 	});
-}
+	assert.deepEqual(await sender.outcome, { ok: true });
+	assert.deepEqual(await receiver.outcome, { ok: true, saved: "kept" });
+	assert.ok(Buffer.from(sink.data()).equals(data));
+	assert.equal(sink.state(), "committed");
+	assert.deepEqual(offers, [
+		{ name: "a.bin", bytes: data.length, message: "Ann�[31m" },
+	]);
+});
+
+test("a receiver refuses an offer without the hash before it asks the user", async (t) => {
+	const list = await relays(t);
+	const id = await create(64);
+	let asked = false;
+	const receiver = await fetch({
+		join: { id, relays: list, stun: [], polyfill },
+		report: report([]),
+		decide: async () => {
+			asked = true;
+			return true;
+		},
+		create: async () => store(),
+	});
+	t.after(() => receiver.cancel("The test ended."));
+	const answers: Control[] = [];
+	const session = await open({
+		id,
+		role: "sender",
+		relays: list,
+		stun: [],
+		polyfill,
+		handlers: {
+			paired: (peer) =>
+				void peer.send({
+					type: "offer",
+					name: "a.bin",
+					bytes: 10,
+					digest: false,
+					transfer: transferValue(),
+				}),
+			lost: () => {},
+			control: (_, message) => void answers.push(message),
+			problem: () => {},
+		},
+	});
+	t.after(() => session.leave());
+	const error = "The sender sent no hash; the file was not accepted.";
+	assert.deepEqual(await receiver.outcome, { ok: false, error });
+	assert.equal(asked, false);
+	const deadline = Date.now() + 5000;
+	while (answers.length === 0 && Date.now() < deadline) await sleep(20);
+	assert.deepEqual(answers, [{ type: "abort", reason: error }]);
+});
+
+test("a sender fails when the receiver does not check the hash", async (t) => {
+	const list = await relays(t);
+	const id = await create(64);
+	const data = randomBytes(100_000);
+	const sender = await serve({
+		join: { id, relays: list, stun: [], polyfill },
+		file: file(data),
+		report: report([]),
+	});
+	t.after(() => sender.cancel("The test ended."));
+	const sink = store();
+	let line: Line | undefined;
+	const session = await open({
+		id,
+		role: "receiver",
+		relays: list,
+		stun: [],
+		polyfill,
+		handlers: {
+			paired: (peer) => {
+				line = wire(peer.connection, flow);
+			},
+			lost: () => {},
+			control: (peer, message) => {
+				if (message.type !== "offer" || !line) return;
+				void receive(line, { sink, bytes: data.length, flow });
+				void peer.send({ type: "accept" });
+			},
+			problem: () => {},
+		},
+	});
+	t.after(() => session.leave());
+	assert.deepEqual(await sender.outcome, {
+		ok: false,
+		error: "The receiver did not check the hash.",
+	});
+});
 
 test("a refused offer ends both sides and stores nothing", async (t) => {
 	const { sender, receiver } = await pair(t, randomBytes(1000), {
@@ -184,7 +261,7 @@ for (const side of ["sender", "receiver"] as const) {
 	test(`the transfer resumes after the ${side} loses its connection`, async (t) => {
 		const data = randomBytes(6 * 1024 * 1024);
 		const sink = store(2);
-		const parts = await pair(t, data, { digest: true, sink });
+		const parts = await pair(t, data, { sink });
 		const cut = side === "sender" ? parts.sendSide : parts.receiveSide;
 		const deadline = Date.now() + 20_000;
 		while (sink.data().length < 1024 * 1024) {
@@ -225,7 +302,6 @@ async function hostile(
 	const sender = await serve({
 		join: { id, relays: list, stun: [], polyfill },
 		file: file(data),
-		digest: false,
 		report: report(log),
 		pause: 20_000,
 	});

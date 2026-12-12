@@ -188,3 +188,18 @@ The runner was a scratch script and is not in the repository.
 - The remaining gap in Firefox between the chain and a plain call (311 against 434) was not explained.
 - The speed of a `@webrtc-node/webrtc` transfer with the digest on was not measured.
 - Alternatives not taken: xxh3-64 in wasm (10 to 25 times faster, but a Rust build or a vendored binary, and a non-cryptographic value) and the plain JavaScript hashes (no faster than SHA-256 for CRC32, and an own implementation to maintain for xxh32).
+
+## Amendment: digest always on (2026-12-12)
+
+Decision of the owner: every transfer uses the chained digest, in the CLI and in the page, and a finished transfer shows that the hash was verified.
+The `--digest` option is removed.
+
+- The sender always sends `offer.digest: true` and `end.digest`.
+- The receiver refuses an offer with `digest: false` before it asks the user, with the reason "The sender sent no hash; the file was not accepted."
+- The sender reports success only for `done` with `complete: true` and `digestMatch: true`; a `done` without `digestMatch` fails with "The receiver did not check the hash."
+- The wire format does not change: `offer.digest` stays a boolean, so an older peer gets a clear refusal and not a parse error.
+- The CLI writes "Sent. Hash verified by the receiver." and "Received. Hash verified." to stderr; stdout does not change.
+
+Evidence: the cost table in "Evidence (spike S2)" shows no measurable difference between digest off and on, and the hash amendment above makes the chain at least 10 times faster than the fastest measured transfer.
+The value still checks our own chunk and store path; it is not an authenticity proof and it does not equal `sha256sum` of the file.
+Alternative not taken: a plain SHA-256 equal to `sha256sum`, which in the page needs an incremental SHA-256 that `crypto.subtle` does not have, so a new dependency or own hash code.

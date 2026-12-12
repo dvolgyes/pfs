@@ -32,7 +32,6 @@ export interface Store extends Sink {
 export interface Shown {
 	readonly name: string;
 	readonly bytes: number;
-	readonly digest: boolean;
 	readonly message?: string;
 }
 
@@ -68,7 +67,7 @@ interface Held {
 	readonly offer: Offer;
 	readonly transfer: string;
 	readonly store: Store;
-	readonly chain?: Chain;
+	readonly chain: Chain;
 	stored: number;
 	running?: Promise<Received>;
 	settling?: Promise<void>;
@@ -175,7 +174,7 @@ export async function fetch(options: Fetching): Promise<Fetch> {
 			sink: state.store,
 			bytes: state.offer.bytes,
 			from: state.stored,
-			...(state.chain ? { chain: state.chain } : {}),
+			chain: state.chain,
 			flow,
 			progress: (stored) => report.progress(stored, state.offer.bytes),
 		});
@@ -192,10 +191,11 @@ export async function fetch(options: Fetching): Promise<Fetch> {
 				ok: false,
 				error: "The sender waits to resume a transfer to another receiver.",
 			});
+		if (!offer.digest)
+			return abort("The sender sent no hash; the file was not accepted.");
 		const view: Shown = {
 			name: named.name,
 			bytes: offer.bytes,
-			digest: offer.digest,
 			...(offer.message === undefined
 				? {}
 				: { message: shown(offer.message, limits.message) }),
@@ -213,7 +213,7 @@ export async function fetch(options: Fetching): Promise<Fetch> {
 			offer: { ...offer, name: named.name },
 			transfer: offer.transfer,
 			store,
-			...(offer.digest ? { chain: chain(options.hash ?? sha256) } : {}),
+			chain: chain(options.hash ?? sha256),
 			stored: 0,
 		};
 		held = state;
@@ -229,7 +229,7 @@ export async function fetch(options: Fetching): Promise<Fetch> {
 			check(offer.name).ok &&
 			offer.name.normalize("NFC") === state.offer.name &&
 			offer.bytes === state.offer.bytes &&
-			offer.digest === state.offer.digest;
+			offer.digest;
 		if (!same)
 			return abort(
 				"The sender offered a different file after the lost connection.",

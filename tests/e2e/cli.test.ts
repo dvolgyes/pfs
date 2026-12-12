@@ -112,47 +112,57 @@ async function sender(t: TestContext, args: readonly string[]) {
 	return { run, code: run.out[0] ?? "" };
 }
 
-for (const digest of [false, true]) {
-	test(`256 MiB arrive with equal bytes and bounded memory, digest ${digest ? "on" : "off"}`, {
-		timeout: limit,
-	}, async (t) => {
-		const { dir, net } = await setup(t);
-		const file = join(dir, "big.bin");
-		await random(file, 256 * mib);
-		const out = join(dir, "out");
-		await mkdir(out);
-		const send = await sender(t, [
-			file,
-			...net,
-			...(digest ? ["--digest"] : []),
-		]);
-		const receive = cli(t, [
-			"receive",
-			send.code,
-			"-o",
-			out,
-			"--yes",
-			"--max-bytes",
-			String(256 * mib),
-			...net,
-		]);
-		assert.equal(await receive.exit, 0, receive.err.join(""));
-		assert.equal(await send.run.exit, 0, send.run.err.join(""));
-		assert.deepEqual(receive.out, [join(out, "big.bin")]);
-		assert.equal(await sha256(join(out, "big.bin")), await sha256(file));
-		assert.deepEqual(await readdir(out), ["big.bin"]);
-		const cap = 200 * mib;
-		for (const [side, run] of [
-			["sender", send.run],
-			["receiver", receive],
-		] as const) {
-			t.diagnostic(`${side} peak RSS ${size(run.peak())}`);
-			if (process.platform === "linux")
-				assert.ok(run.peak() > 0, `${side}: /proc gave no peak RSS`);
-			assert.ok(run.peak() < cap, `${side} peak RSS ${run.peak()} B`);
-		}
-	});
-}
+test("256 MiB arrive with equal bytes, a verified hash and bounded memory", {
+	timeout: limit,
+}, async (t) => {
+	const { dir, net } = await setup(t);
+	const file = join(dir, "big.bin");
+	await random(file, 256 * mib);
+	const out = join(dir, "out");
+	await mkdir(out);
+	const send = await sender(t, [file, ...net]);
+	const receive = cli(t, [
+		"receive",
+		send.code,
+		"-o",
+		out,
+		"--yes",
+		"--max-bytes",
+		String(256 * mib),
+		...net,
+	]);
+	assert.equal(await receive.exit, 0, receive.err.join(""));
+	assert.equal(await send.run.exit, 0, send.run.err.join(""));
+	assert.deepEqual(receive.out, [join(out, "big.bin")]);
+	assert.equal(await sha256(join(out, "big.bin")), await sha256(file));
+	assert.deepEqual(await readdir(out), ["big.bin"]);
+	assert.match(receive.err.join(""), /^Received\. Hash verified\.$/m);
+	assert.match(
+		send.run.err.join(""),
+		/^Sent\. Hash verified by the receiver\.$/m,
+	);
+	assert.equal(send.run.out.length, 2);
+	const cap = 200 * mib;
+	for (const [side, run] of [
+		["sender", send.run],
+		["receiver", receive],
+	] as const) {
+		t.diagnostic(`${side} peak RSS ${size(run.peak())}`);
+		if (process.platform === "linux")
+			assert.ok(run.peak() > 0, `${side}: /proc gave no peak RSS`);
+		assert.ok(run.peak() < cap, `${side} peak RSS ${run.peak()} B`);
+	}
+});
+
+test("send has no --digest option", { timeout: 20_000 }, async (t) => {
+	const { dir } = await setup(t);
+	const plain = join(dir, "a.txt");
+	await writeFile(plain, "x");
+	const run = cli(t, ["send", plain, "--digest"]);
+	assert.equal(await run.exit, 2);
+	assert.match(run.err.join(""), /--digest/);
+	assert.deepEqual(run.out, []);
+});
 
 test("a killed sender leaves no final file, and an interrupted receiver deletes its part file", {
 	timeout: limit,
