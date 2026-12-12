@@ -209,7 +209,8 @@ Publication to npm or GitHub Pages waits for one of: a specialist review, or the
 
 ## Unknowns to test first
 
-Spikes live in `spikes/` and are deleted after their result is recorded in an ADR.
+Spikes lived in `spikes/` and were deleted after their result was recorded in an ADR or in this plan.
+The last ones were removed on 2026-12-12; their code stays in the git history.
 
 - **S0, composite on 0.27 (decides the signaling architecture).**
   Prediction: one `createStrategy` strategy over the three 0.27 adapter sources connects two werift processes through the local relay hub, with each kind alone and with all three, and each pair gets exactly one `RTCPeerConnection`.

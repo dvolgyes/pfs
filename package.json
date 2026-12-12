@@ -12,6 +12,12 @@
 	"bin": {
 		"peer-file-send": "dist/src/cli/main.js"
 	},
+	"files": [
+		"dist/src/cli",
+		"dist/src/core",
+		"dist/src/p2p",
+		"dist/src/vendor"
+	],
 	"scripts": {
 		"clean": "rm -rf dist",
 		"build": "npm run --silent clean && tsc -p tsconfig.json && mkdir -p dist/src/vendor/trystero && cp src/vendor/trystero/*.mjs src/vendor/trystero/LICENSE dist/src/vendor/trystero/ && node scripts/web.mjs",
