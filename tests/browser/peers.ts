@@ -3,7 +3,7 @@
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, truncate, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -97,6 +97,30 @@ export async function enter(page: Page, code: string): Promise<void> {
 	await page.getByRole("button", { name: "Receive with a code" }).click();
 	await page.locator("#entry-text").fill(code);
 	await page.locator("#entry-text").press("Enter");
+}
+
+/** Offers an empty file of `bytes` from the CLI and opens its offer in the page; the CLI reads no byte before an accept. */
+export async function offered(
+	page: Page,
+	dir: string,
+	hub: RelayHub,
+	bytes: number,
+) {
+	const file = join(dir, "cli.bin");
+	await writeFile(file, "");
+	await truncate(file, bytes);
+	const send = await sender(file, hub);
+	await enter(page, send.code);
+	return send;
+}
+
+/** A page storage that refuses the page, as Chromium has none; Firefox gets a real private window instead. */
+export function deny(): void {
+	Object.defineProperty(StorageManager.prototype, "getDirectory", {
+		value: async () => {
+			throw new DOMException("Security error", "SecurityError");
+		},
+	});
 }
 
 /** A browser without a save dialog, as Firefox is. */
