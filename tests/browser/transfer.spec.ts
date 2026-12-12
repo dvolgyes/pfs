@@ -130,9 +130,14 @@ test.describe("the page receives from the CLI", () => {
 				timeout: 60_000,
 			});
 			await expect(page.locator("#offer-text")).toHaveText("Ann: the notes");
-			await expect(page.locator("#offer-message")).toContainText(
-				"Sender unverified",
+			const why = page.locator("#offer").getByText("Sender unverified");
+			const explained = page.getByText(
+				"Anyone who knows the transfer key can send you a file",
 			);
+			await expect(why).toBeVisible();
+			await expect(explained).toBeHidden();
+			await why.click();
+			await expect(explained).toBeVisible();
 			await expect(page.locator("#offer-size")).toHaveText("8.4 MB");
 			await page.getByRole("button", { name: "Accept file" }).click();
 			await expect(page.locator("#receive-status")).toHaveText(
@@ -171,6 +176,12 @@ test.describe("the page receives from the CLI", () => {
 				timeout: 60_000,
 			});
 			await expect(page.locator("#offer-message")).toBeHidden();
+			await expect(page.locator("#offer-none")).toHaveText(
+				"No message included.",
+			);
+			await expect(
+				page.locator("#offer").getByText("Sender unverified"),
+			).toBeVisible();
 			await page.getByRole("button", { name: "Accept file" }).click();
 			await expect(page.locator("#save")).toBeVisible({ timeout: 60_000 });
 			expect(await send.run.exit, send.run.err.join("")).toBe(0);

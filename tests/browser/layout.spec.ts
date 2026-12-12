@@ -42,6 +42,7 @@ function show(page: Page, view: string, stage: string) {
 			byId("offer-text").textContent = "Ann: the notes for the meeting";
 			byId("offer-message").hidden = false;
 			byId("offer-none").hidden = true;
+			for (const why of document.querySelectorAll("details")) why.open = true;
 			byId("choice").hidden = stage !== "deciding";
 			byId("save").hidden = stage !== "done";
 			for (const id of ["send-meter", "receive-meter"])

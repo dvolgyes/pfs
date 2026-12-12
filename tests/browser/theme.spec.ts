@@ -126,7 +126,7 @@ test("without a saved theme the browser bar follows the system theme", async ({
 	await expect.poll(() => bar(page)).toEqual([paper]);
 });
 
-/** The WCAG contrast ratio of each button's text against the background it is painted on. */
+/** The WCAG contrast ratio of each control's text (buttons and disclosure summaries) against its background. */
 const contrasts = (page: Page) =>
 	page.evaluate(() => {
 		type Rgb = readonly [number, number, number];
@@ -148,7 +148,7 @@ const contrasts = (page: Page) =>
 		};
 		const luminance = ([r, g, b]: Rgb) =>
 			0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
-		return [...document.querySelectorAll("button")].map((button) => {
+		return [...document.querySelectorAll("button, summary")].map((button) => {
 			const layers: Rgba[] = [];
 			for (
 				let node: Element | null = button;
@@ -174,7 +174,7 @@ const contrasts = (page: Page) =>
 	});
 
 for (const scheme of ["light", "dark"] as const)
-	test(`every button's text is readable in the ${scheme} theme`, async ({
+	test(`every control's text is readable in the ${scheme} theme`, async ({
 		page,
 	}) => {
 		await page.emulateMedia({ colorScheme: scheme });

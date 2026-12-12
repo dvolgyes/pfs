@@ -326,7 +326,8 @@ p {
 	overflow: hidden;
 }
 
-.ticket p {
+.ticket p,
+.ticket summary {
 	color: #51607c;
 }
 
@@ -613,6 +614,23 @@ code {
 
 .details p {
 	font-size: 14px;
+}
+
+.why {
+	margin-top: 8px;
+}
+
+.why summary {
+	width: fit-content;
+	padding: 4px 0;
+	font-size: 14px;
+	text-decoration: underline dotted;
+	text-underline-offset: 3px;
+	cursor: pointer;
+}
+
+.why p {
+	margin-top: 4px;
 }
 
 .eyebrow {
