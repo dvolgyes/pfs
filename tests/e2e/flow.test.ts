@@ -159,6 +159,22 @@ test("a file arrives whole and both sides check its hash", async (t) => {
 	]);
 });
 
+test("the receiver says that it saves the file while the commit runs", async (t) => {
+	const kept = store();
+	let shown: string | undefined;
+	const parts = await pair(t, randomBytes(50_000), {
+		sink: {
+			...kept,
+			async commit() {
+				shown = parts.log.at(-1);
+				return kept.commit();
+			},
+		},
+	});
+	assert.deepEqual(await parts.receiver.outcome, { ok: true, saved: "kept" });
+	assert.equal(shown, "Saving the file.");
+});
+
 test("a key serves one transfer: a later receiver gets no offer", async (t) => {
 	const { sender, receiver, id, list } = await pair(t, randomBytes(50_000));
 	assert.deepEqual(await sender.outcome, { ok: true });

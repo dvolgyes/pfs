@@ -146,6 +146,7 @@ export async function fetch(options: Fetching): Promise<Fetch> {
 						? "The digest did not match; the copy was deleted."
 						: "The byte count did not match the offer; the copy was deleted.",
 			});
+		report.status("Saving the file.");
 		const committed = await state.store.commit();
 		if ("error" in committed) {
 			held = undefined;
