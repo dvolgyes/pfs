@@ -1,6 +1,6 @@
 {
 	"name": "peer-file-send",
-	"short_name": "peer-file-send",
+	"short_name": "PFS",
 	"description": "Send a file straight from one device to another.",
 	"id": "./",
 	"start_url": "./",

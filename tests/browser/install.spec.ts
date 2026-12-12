@@ -22,11 +22,15 @@ test("the manifest names the page, and its icons load at their stated sizes", as
 	);
 	expect(manifest).toMatchObject({
 		name: "peer-file-send",
+		short_name: "PFS",
 		id: "./",
 		start_url: "./",
 		scope: "./",
 		display: "standalone",
 	});
+	await expect(
+		page.locator('meta[name="apple-mobile-web-app-title"]'),
+	).toHaveAttribute("content", "PFS");
 	const icons = manifest.icons as Icon[];
 	expect(icons.map((icon) => `${icon.sizes} ${icon.purpose ?? "any"}`)).toEqual(
 		["192x192 any", "512x512 any", "512x512 maskable"],
