@@ -27,11 +27,14 @@ import {
 	chosen,
 	held,
 	type Picker,
+	type Place,
 	type Staged,
+	shelf,
+	shelved,
 	space,
 	staged,
 	sweep,
-	usable,
+	where,
 } from "./save.ts";
 import { type Choice, choose, follow, saved, storage } from "./theme.ts";
 
@@ -89,6 +92,7 @@ function start(): void {
 	const choice = byId("choice");
 	const exit = byId<HTMLButtonElement>("connect-close");
 	const save = byId<HTMLButtonElement>("save");
+	const warning = byId("offer-warning");
 	const receiving: Shown = {
 		status: byId("receive-status"),
 		bar: byId("receive-progress"),
@@ -178,6 +182,7 @@ function start(): void {
 		if (url !== undefined) URL.revokeObjectURL(url);
 		url = undefined;
 		save.hidden = true;
+		warning.hidden = true;
 		void (
 			fetching?.cancel("The receiver stopped the transfer.") ??
 			Promise.resolve()
@@ -216,13 +221,14 @@ function start(): void {
 		const mine = fetches;
 		room = id;
 		let handle: FileSystemFileHandle | undefined;
-		let memory = false;
+		let place: Place | undefined;
 		let refused = false;
 		let limit: string | undefined;
 		title.textContent = "Looking for the sender";
 		byId("room").hidden = false;
 		byId("offer").hidden = true;
 		choice.hidden = true;
+		warning.hidden = true;
 		exit.textContent = "Cancel";
 		reset(
 			receiving,
@@ -234,16 +240,29 @@ function start(): void {
 			report: shown,
 			async decide(offer) {
 				present(offer);
-				const own = dialog() === undefined;
-				memory = own && !(await usable());
-				if (memory && offer.bytes > cap) {
+				place = dialog() === undefined ? await where() : undefined;
+				if (place === "memory" && offer.bytes > cap) {
 					limit = `The file needs ${size(offer.bytes)}. This window does not let the page store files, so the page keeps at most ${size(cap)} in memory. Open the page in a normal window, or receive it with the command-line tool.`;
 					return false;
 				}
-				const free = own && !memory ? await space() : undefined;
+				if (place === "database" && offer.bytes > shelf.limit) {
+					limit = `The file is ${size(offer.bytes)}. For technical reasons, a private window can receive at most ${size(shelf.limit)}. Open the page in a normal, non-private window, or receive the file with the command-line tool.`;
+					return false;
+				}
+				const free =
+					place === "files" || place === "database" ? await space() : undefined;
 				if (free !== undefined && offer.bytes > free) {
 					limit = `The file needs ${size(offer.bytes)}, and this browser lets the page store ${size(free)} more. Receive it with the command-line tool or in a Chromium browser.`;
 					return false;
+				}
+				if (place === "database" && offer.bytes > shelf.advised) {
+					const label = document.createElement("strong");
+					label.textContent = "Warning:";
+					warning.replaceChildren(
+						label,
+						` in private mode, the maximum file size is ${size(shelf.limit)}; below ${size(shelf.advised)} is recommended. Your file is ${size(offer.bytes)}, so the browser might run out of memory.`,
+					);
+					warning.hidden = false;
 				}
 				shown.status("Check the name and the size, then accept or refuse.");
 				choice.hidden = false;
@@ -252,7 +271,10 @@ function start(): void {
 						if (answer === reply) answer = undefined;
 						handle = picked;
 						refused = !yes;
-						if (mine === fetches) choice.hidden = true;
+						if (mine === fetches) {
+							choice.hidden = true;
+							warning.hidden ||= !yes;
+						}
 						resolve(yes);
 					};
 					answer = reply;
@@ -262,9 +284,11 @@ function start(): void {
 				const made =
 					handle !== undefined
 						? await chosen(handle)
-						: memory
+						: place === "memory"
 							? held(offer.name)
-							: await staged(offer.name);
+							: place === "database"
+								? await shelved(offer.name)
+								: await staged(offer.name);
 				if ("error" in made) return made;
 				const store = "store" in made ? made.store : made;
 				if (mine !== fetches) {

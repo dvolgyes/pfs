@@ -1,7 +1,7 @@
 /**
- * Where the page stores a received file: the file the user picked in the save dialog, or a copy in the
- * origin-private file system that a download link then offers. Fault texts go to the sender too, so they name no
- * local path.
+ * Where the page stores a received file: the file the user picked in the save dialog, or a copy that a download link
+ * then offers, in the origin-private file system, in a page database, or in memory. Fault texts go to the sender too,
+ * so they name no local path.
  */
 
 import type { Fault } from "../core/transfer.ts";
@@ -12,7 +12,7 @@ export type Picker = (options: {
 	suggestedName: string;
 }) => Promise<FileSystemFileHandle>;
 
-/** A copy in the origin-private file system. */
+/** A copy that a download link offers after the commit. */
 export interface Staged {
 	readonly store: Store;
 	/** The stored bytes, for a download link after the commit. */
@@ -136,12 +136,52 @@ export async function staged(name: string): Promise<Staged | Fault> {
 /** The largest file that the page keeps in memory, when the browser denies it the origin-private file system. */
 export const cap = 256 * 1024 * 1024;
 
-/** Whether the browser lets the page use the origin-private file system; Firefox denies it in a private window. */
-export function usable(): Promise<boolean> {
-	return navigator.storage.getDirectory().then(
+/**
+ * The file sizes for the page database (owner decision, 2026-12-12). The download from the database still reads the
+ * whole file into memory once, so the page warns above `advised` and refuses above `limit`.
+ */
+export const shelf = { advised: 512_000_000, limit: 2_000_000_000 } as const;
+
+/**
+ * Where the page keeps a received file when it has no save dialog: the origin-private file system; else the page
+ * database, as in a private Firefox window; else memory, as when the user blocks site data.
+ */
+export type Place = "files" | "database" | "memory";
+
+const probe = "peer-file-send/probe";
+
+/** Finds the place for a received file by asking the browser for each one in turn. */
+export async function where(): Promise<Place> {
+	const files = await navigator.storage.getDirectory().then(
 		() => true,
 		() => false,
 	);
+	if (files) return "files";
+	const database = await open(probe).then(
+		async (db) => {
+			db.close();
+			await request(indexedDB.deleteDatabase(probe)).catch(() => undefined);
+			return true;
+		},
+		() => false,
+	);
+	return database ? "database" : "memory";
+}
+
+/** The first `bytes` bytes of `parts`, padded with zeros as a file that is cut beyond its end. */
+function cut(
+	parts: readonly Uint8Array<ArrayBuffer>[],
+	bytes: number,
+): Uint8Array<ArrayBuffer>[] {
+	const kept: Uint8Array<ArrayBuffer>[] = [];
+	let total = 0;
+	for (const part of parts) {
+		if (total >= bytes) break;
+		kept.push(part.subarray(0, bytes - total));
+		total += kept.at(-1)?.length ?? 0;
+	}
+	if (total < bytes) kept.push(new Uint8Array(bytes - total));
+	return kept;
 }
 
 /**
@@ -163,15 +203,7 @@ export function held(name: string): Staged {
 				return undefined;
 			},
 			truncate: async (bytes) => {
-				const kept: Uint8Array<ArrayBuffer>[] = [];
-				let total = 0;
-				for (const part of parts) {
-					if (total >= bytes) break;
-					kept.push(part.subarray(0, bytes - total));
-					total += kept.at(-1)?.length ?? 0;
-				}
-				if (total < bytes) kept.push(new Uint8Array(bytes - total));
-				parts = kept;
+				parts = cut(parts, bytes);
 				return undefined;
 			},
 			commit: async () => {
@@ -186,8 +218,146 @@ export function held(name: string): Staged {
 	};
 }
 
+function request<T>(asked: IDBRequest<T>): Promise<T> {
+	return new Promise((resolve, reject) => {
+		asked.onsuccess = () => resolve(asked.result);
+		asked.onerror = () => reject(asked.error);
+	});
+}
+
+function finished(transaction: IDBTransaction): Promise<void> {
+	return new Promise((resolve, reject) => {
+		transaction.oncomplete = () => resolve();
+		transaction.onerror = transaction.onabort = () =>
+			reject(transaction.error ?? new DOMException("Aborted", "AbortError"));
+	});
+}
+
+const parts = "parts";
+
+/** Opens a page database with one store of parts; a browser that blocks site data throws, which rejects. */
+function open(name: string): Promise<IDBDatabase> {
+	return new Promise((resolve, reject) => {
+		const opening = indexedDB.open(name, 1);
+		opening.onupgradeneeded = () => opening.result.createObjectStore(parts);
+		opening.onsuccess = () => resolve(opening.result);
+		opening.onerror = () => reject(opening.error);
+	});
+}
+
+/** The bytes that the page gathers in memory before it stores them as one part. */
+const batch = 1024 * 1024;
+
+/**
+ * Stores the file as Blob parts in a page database of its own, for a browser that denies the page the origin-private
+ * file system, as Firefox does in a private window. Firefox keeps such Blobs on disk, so only the last unstored part
+ * stays in memory until the commit. A Web Lock marks the database as in use, so that `sweep` in another tab leaves it
+ * alone.
+ */
+export async function shelved(name: string): Promise<Staged | Fault> {
+	const id = prefix + crypto.randomUUID();
+	const release = await hold(id);
+	const db = await settle("Opening the page database", open(id));
+	if ("error" in db) {
+		release();
+		return db;
+	}
+	let pending: Uint8Array<ArrayBuffer>[] = [];
+	let waiting = 0;
+	const sizes: number[] = [];
+	let copy: File | undefined;
+	const remove = async (): Promise<Fault | undefined> => {
+		pending = [];
+		waiting = 0;
+		copy = undefined;
+		db.close();
+		const fault = await done(
+			"Deleting the copy",
+			request(indexedDB.deleteDatabase(id)),
+		);
+		release();
+		return fault;
+	};
+	const flush = async (): Promise<Fault | undefined> => {
+		if (waiting === 0) return undefined;
+		const writing = db.transaction(parts, "readwrite");
+		writing.objectStore(parts).put(new Blob(pending), sizes.length);
+		const fault = await done("Writing the file", finished(writing));
+		if (fault) return fault;
+		sizes.push(waiting);
+		pending = [];
+		waiting = 0;
+		return undefined;
+	};
+	const truncate = async (bytes: number): Promise<Fault | undefined> => {
+		const stored = sizes.reduce((sum, part) => sum + part, 0);
+		if (bytes >= stored) {
+			pending = cut(pending, bytes - stored);
+			waiting = bytes - stored;
+			return undefined;
+		}
+		pending = [];
+		waiting = 0;
+		let start = 0;
+		let at = 0;
+		while (start + (sizes[at] ?? 0) <= bytes) start += sizes[at++] ?? 0;
+		const keep = bytes - start;
+		let head = new Uint8Array(0);
+		if (keep > 0) {
+			const reading = db.transaction(parts, "readonly");
+			const part = await settle(
+				"Reading the copy",
+				request(reading.objectStore(parts).get(at)).then((blob: Blob) =>
+					blob.slice(0, keep).arrayBuffer(),
+				),
+			);
+			if ("error" in part) return part;
+			head = new Uint8Array(part);
+		}
+		const cutting = db.transaction(parts, "readwrite");
+		cutting.objectStore(parts).delete(IDBKeyRange.lowerBound(at));
+		const fault = await done("Cutting the file", finished(cutting));
+		if (fault) return fault;
+		sizes.length = at;
+		pending = keep > 0 ? [head] : [];
+		waiting = keep;
+		return undefined;
+	};
+	return {
+		store: {
+			write: (data) => {
+				pending.push(data as Uint8Array<ArrayBuffer>);
+				waiting += data.length;
+				return waiting >= batch ? flush() : Promise.resolve(undefined);
+			},
+			truncate,
+			commit: async () => {
+				const fault = await flush();
+				if (fault) return fault;
+				const reading = db.transaction(parts, "readonly");
+				const all = await settle(
+					"Reading the copy",
+					request(reading.objectStore(parts).getAll()),
+				);
+				if ("error" in all) return all;
+				copy = new File(all as Blob[], name);
+				return { saved: name };
+			},
+			discard: remove,
+		},
+		file: async () =>
+			copy ?? { error: "The copy is no longer in the page database." },
+		remove,
+	};
+}
+
 /** Deletes the copies that no open page holds, such as those of a closed or crashed tab. */
 export async function sweep(): Promise<Fault | undefined> {
+	const faults = await Promise.all([files(), databases()]);
+	return faults.find((fault) => fault !== undefined);
+}
+
+async function files(): Promise<Fault | undefined> {
 	const dir = await incoming();
 	if ("error" in dir) return dir;
 	const ids: string[] = [];
@@ -198,6 +368,28 @@ export async function sweep(): Promise<Fault | undefined> {
 				"Deleting an old copy",
 				navigator.locks.request(prefix + id, { ifAvailable: true }, (lock) =>
 					lock === null ? undefined : dir.removeEntry(id, { recursive: true }),
+				),
+			),
+		),
+	);
+	return faults.find((fault) => fault !== undefined);
+}
+
+async function databases(): Promise<Fault | undefined> {
+	const list = await settle(
+		"Listing the page databases",
+		Promise.resolve().then(() => indexedDB.databases()),
+	);
+	if ("error" in list) return list;
+	const names = list
+		.map((entry) => entry.name ?? "")
+		.filter((name) => name.startsWith(prefix));
+	const faults = await Promise.all(
+		names.map((name) =>
+			done(
+				"Deleting an old copy",
+				navigator.locks.request(name, { ifAvailable: true }, (lock) =>
+					lock === null ? undefined : request(indexedDB.deleteDatabase(name)),
 				),
 			),
 		),

@@ -483,6 +483,18 @@ h2:focus {
 	font-weight: 600;
 }
 
+.warning {
+	margin: 0;
+	padding: 0.5rem 0 0.5rem 0.875rem;
+	border-left: 0.25rem solid var(--danger);
+	color: var(--ink);
+	font-size: 0.9375rem;
+}
+
+.warning strong {
+	color: var(--danger);
+}
+
 .transfer {
 	display: flex;
 	flex-direction: column;

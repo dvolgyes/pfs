@@ -1,17 +1,28 @@
 import { randomBytes } from "node:crypto";
-import { readFile, truncate, writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { expect } from "@playwright/test";
-import { digest, enter, mib, sender, test, undialog } from "./peers.ts";
+import { expect, type Page } from "@playwright/test";
+import {
+	deny,
+	digest,
+	enter,
+	mib,
+	offered,
+	sender,
+	test,
+	undialog,
+} from "./peers.ts";
 
-/** A page storage that refuses the page, as Chromium has none; Firefox gets a real private window instead. */
-function deny(): void {
-	Object.defineProperty(StorageManager.prototype, "getDirectory", {
-		value: async () => {
-			throw new DOMException("Security error", "SecurityError");
-		},
-	});
-}
+const databases = (page: Page) =>
+	page.evaluate(() =>
+		indexedDB
+			.databases()
+			.then((list) =>
+				list
+					.map((entry) => entry.name ?? "")
+					.filter((name) => name.startsWith("peer-file-send/incoming/")),
+			),
+	);
 
 test.use({
 	launchOptions: {
@@ -26,7 +37,7 @@ test.beforeEach(async ({ page, browserName }) => {
 	if (browserName === "chromium") await page.addInitScript(deny);
 });
 
-test("a window that denies the page storage receives into memory and starts the download", async ({
+test("a private window receives into the page database, starts the download, and deletes the database on leaving", async ({
 	page,
 	hub,
 	dir,
@@ -49,6 +60,7 @@ test("a window that denies the page storage receives into memory and starts the 
 		await page
 			.getByRole("button", { name: "Accept" })
 			.click({ timeout: 60_000 });
+		await expect(page.locator("#offer-warning")).toBeHidden();
 		await expect(page.locator("#save")).toBeVisible({ timeout: 60_000 });
 		expect(await send.run.exit, send.run.err.join("")).toBe(0);
 	} finally {
@@ -58,24 +70,59 @@ test("a window that denies the page storage receives into memory and starts the 
 	const saved = await download;
 	expect(saved.suggestedFilename()).toBe("cli.bin");
 	expect(digest(await readFile((await saved.path()) ?? ""))).toBe(digest(data));
+	expect(await databases(page)).toHaveLength(1);
+	await page.getByRole("button", { name: "Done" }).click();
+	await expect.poll(() => databases(page)).toEqual([]);
 });
 
-test("a window that denies the page storage refuses a file over the memory limit, without asking", async ({
+test("a private window asks without a warning for a file of 512 MB", async ({
 	page,
 	hub,
 	dir,
 }) => {
-	const file = join(dir, "cli.bin");
-	await writeFile(file, "");
-	await truncate(file, 256 * mib + 10_000_000);
-	const send = await sender(file, hub);
+	const send = await offered(page, dir, hub, 512_000_000);
 	try {
-		await enter(page, send.code);
+		await expect(page.locator("#choice")).toBeVisible({ timeout: 60_000 });
+		await expect(page.locator("#offer-warning")).toBeHidden();
+		await page.getByRole("button", { name: "Refuse" }).click();
+		expect(await send.run.exit).toBe(1);
+	} finally {
+		send.run.child.kill("SIGKILL");
+	}
+});
+
+test("a private window asks with a memory warning for a file over 512 MB, up to 2 GB", async ({
+	page,
+	hub,
+	dir,
+}) => {
+	const send = await offered(page, dir, hub, 2_000_000_000);
+	try {
+		await expect(page.locator("#choice")).toBeVisible({ timeout: 60_000 });
+		await expect(page.locator("#offer-warning")).toHaveText(
+			"Warning: in private mode, the maximum file size is 2 GB; below 512 MB is recommended. Your file is 2 GB, so the browser might run out of memory.",
+		);
+		await expect(page.getByRole("button", { name: "Accept" })).toBeEnabled();
+		await page.getByRole("button", { name: "Refuse" }).click();
+		expect(await send.run.exit).toBe(1);
+	} finally {
+		send.run.child.kill("SIGKILL");
+	}
+});
+
+test("a private window refuses a file over 2 GB, without asking", async ({
+	page,
+	hub,
+	dir,
+}) => {
+	const send = await offered(page, dir, hub, 2_100_000_000);
+	try {
 		await expect(page.locator("#receive-status")).toHaveText(
-			"The file needs 278.4 MB. This window does not let the page store files, so the page keeps at most 268.4 MB in memory. Open the page in a normal window, or receive it with the command-line tool.",
+			"The file is 2.1 GB. For technical reasons, a private window can receive at most 2 GB. Open the page in a normal, non-private window, or receive the file with the command-line tool.",
 			{ timeout: 60_000 },
 		);
 		await expect(page.locator("#choice")).toBeHidden();
+		await expect(page.locator("#offer-warning")).toBeHidden();
 		expect(await send.run.exit).toBe(1);
 	} finally {
 		send.run.child.kill("SIGKILL");

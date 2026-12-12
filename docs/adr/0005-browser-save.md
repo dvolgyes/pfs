@@ -81,3 +81,36 @@ Decision of the owner: in such a window the page keeps the file in memory, up to
 
 Consequences: in that case the tab memory reaches the file size, and probably about twice the file size for a short time while the `File` is built; this was not measured.
 Chromium allows the page storage in an Incognito window, so its tests deny the storage with an init script; the Firefox tests use a real private window.
+
+## Amendment: the page database in a private window (2026-12-12)
+
+Context: in a private Firefox window the page cannot use OPFS, but it can open an IndexedDB database.
+When the user blocks site data, `indexedDB.open` also throws `SecurityError`.
+A spike in a private window of the Playwright Firefox build measured the proportional set size (PSS) of all browser processes above the value before the transfer, in MiB:
+
+| Path | File | Peak while writing | Peak during the download | Profile disk after writing |
+| -- | -- | -- | -- | -- |
+| Memory | 512 MiB | +523 | +1553 | +18 |
+| Memory | 1024 MiB | +1030 | +3071 | +18 |
+| Database, Blob parts | 512 MiB | +205 | +677 | +548 |
+| Database, Blob parts | 1024 MiB | +273 | +1092 | +1076 |
+| Database, byte parts | 512 MiB | +363 | +1527 | +546 |
+
+Deleting the database frees the disk.
+The download through an object URL adds anonymous memory of about the file size, which was still in use 3 s after the URL was revoked and the database deleted.
+It is not known whether stock Firefox, or only the Playwright download handling, holds this memory, nor when Firefox frees it.
+
+Decision of the owner: in such a window the page stores the file in a page database, warns above 512 MB and refuses above 2 GB.
+
+- Without the save dialog, the page asks in turn for OPFS, then for a page database, and uses memory only when both are denied.
+- The page database is one IndexedDB database for each copy, named `peer-file-send/incoming/<random id>` and held by a Web Lock of the same name.
+  The page gathers about 1 MiB in memory and then stores it as one Blob part.
+  A resume that cuts the file reads the kept bytes of the last part back into memory and deletes the parts from that part on; it does not write a slice of a stored Blob back into the database.
+  `sweep` deletes the databases that no lock holds.
+- Above 512 MB the page shows a warning below Accept and Refuse; above 2 GB it refuses without asking and names a normal window and the command-line tool.
+  The limits are decimal, as the page shows sizes in decimal units.
+- The quota check of OPFS applies to the page database too.
+- The memory path keeps its 256 MiB limit and shows no new warning.
+
+Consequences: the transfer itself stays at a few hundred MiB, but the download still needs about the file size in memory, which the warning states.
+A 2 GB file was not received in a private window in a test; only the offer screen was tested at that size.
