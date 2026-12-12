@@ -20,6 +20,7 @@ import { encode, path } from "../core/qr.ts";
 import { defaults, stun } from "../p2p/config.ts";
 import { type Fetch, fetch, type Shown as Offer } from "../p2p/receiver.ts";
 import { type Serve, serve } from "../p2p/sender.ts";
+import { Awake, screenLock } from "./awake.ts";
 import { offered } from "./files.ts";
 import { report, reset, type View as Shown, size } from "./progress.ts";
 import {
@@ -93,6 +94,9 @@ function start(): void {
 	const exit = byId<HTMLButtonElement>("connect-close");
 	const save = byId<HTMLButtonElement>("save");
 	const warning = byId("offer-warning");
+	const awake = new Awake(screenLock);
+	document.addEventListener("visibilitychange", () => void awake.keep());
+	document.addEventListener("pointerdown", () => void awake.keep());
 	const receiving: Shown = {
 		status: byId("receive-status"),
 		bar: byId("receive-progress"),
@@ -121,6 +125,7 @@ function start(): void {
 		offers++;
 		void serving?.cancel("The sender stopped the transfer.");
 		serving = undefined;
+		void awake.need("send", false);
 	}
 
 	/** Offers the picked file in the room of `id`; a receiver that joins fixes the code. */
@@ -138,6 +143,7 @@ function start(): void {
 			shown.problem(named.error);
 			return;
 		}
+		void awake.need("send", true);
 		void serve({
 			join: { id, relays: defaults, stun },
 			file: offered(file, named.name),
@@ -158,6 +164,7 @@ function start(): void {
 			const outcome = await started.outcome;
 			if (mine !== offers) return;
 			serving = undefined;
+			void awake.need("send", false);
 			close.textContent = "Done";
 			if (outcome.ok) shown.settle("Sent.");
 			else shown.problem(outcome.error);
@@ -176,6 +183,7 @@ function start(): void {
 	/** Ends the current receive; the copy in the page storage goes once the transfer has stopped. */
 	function leave(): void {
 		fetches++;
+		void awake.need("receive", false);
 		answer?.(false);
 		const copy = kept;
 		kept = undefined;
@@ -235,6 +243,7 @@ function start(): void {
 			"Keep this page open. You can check the file before it is saved.",
 		);
 		const shown = report(receiving);
+		void awake.need("receive", true);
 		void fetch({
 			join: { id, relays: defaults, stun },
 			report: shown,
@@ -307,6 +316,7 @@ function start(): void {
 			const outcome = await started.outcome;
 			if (mine !== fetches) return;
 			fetching = undefined;
+			void awake.need("receive", false);
 			exit.textContent = "Done";
 			if (!outcome.ok) {
 				if (refused) shown.settle("Refused.");
