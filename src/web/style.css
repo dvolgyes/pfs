@@ -193,8 +193,19 @@ header {
 	font-size: 15px;
 }
 
-header:has(#cancel:not([hidden])) #install {
+header:has(#cancel:not([hidden])) #install,
+header:has(#cancel:not([hidden])) + .hint {
 	display: none;
+}
+
+.hint {
+	max-width: 480px;
+	margin: 0 auto 8px;
+	padding: 12px 16px;
+	border-radius: 14px;
+	background: var(--panel);
+	color: var(--text);
+	font-size: 14px;
 }
 
 @media (max-width: 519px) {

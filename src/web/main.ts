@@ -608,7 +608,11 @@ function start(): void {
 	});
 	follow(root, store, label);
 	label();
-	installable(byId<HTMLButtonElement>("install"), store !== undefined);
+	installable(
+		byId<HTMLButtonElement>("install"),
+		byId("install-hint"),
+		store !== undefined,
+	);
 
 	for (const button of document.querySelectorAll<HTMLElement>("[data-go]"))
 		button.addEventListener("click", () => {

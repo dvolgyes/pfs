@@ -162,3 +162,40 @@ test("the install button gives way to Cancel on a transfer screen", async ({
 	await expect(page.getByRole("button", { name: "Cancel" })).toBeVisible();
 	await expect(page.locator("#install")).toBeHidden();
 });
+
+test.describe("on iOS", () => {
+	test.use({
+		userAgent:
+			"Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1",
+	});
+
+	test("the install button opens and closes the Add to Home Screen hint", async ({
+		page,
+	}) => {
+		await page.goto("/");
+		const install = page.getByRole("button", { name: "Install app" });
+		const hint = page.getByText("Add to Home Screen");
+		await expect(install).toBeVisible();
+		await expect(install).toHaveAttribute("aria-expanded", "false");
+		await expect(hint).toBeHidden();
+		await install.click();
+		await expect(hint).toBeVisible();
+		await expect(install).toHaveAttribute("aria-expanded", "true");
+		await install.click();
+		await expect(hint).toBeHidden();
+		await install.click();
+		await page.getByRole("button", { name: "Scan QR" }).click();
+		await expect(install).toBeHidden();
+		await expect(hint).toBeHidden();
+	});
+
+	test("a page opened from the home screen shows no install button", async ({
+		page,
+	}) => {
+		await page.addInitScript(() =>
+			Object.defineProperty(navigator, "standalone", { value: true }),
+		);
+		await page.goto("/");
+		await expect(page.locator("#install")).toBeHidden();
+	});
+});

@@ -23,7 +23,7 @@
 		<svg viewBox="0 0 100 74" aria-hidden="true"><path fill="#ffcc22" transform="rotate(-11 50 37)" d="M10 8H90Q97 8 97 15V28A9 9 0 0 0 97 46V59Q97 66 90 66H10Q3 66 3 59V46A9 9 0 0 0 3 28V15Q3 8 10 8"/><path fill="#101827" d="M17 27H61V21Q61 18 64 20L81 36Q82 37 81 38L64 54Q61 56 61 53V50H36Q31 50 30 44H61V41.5H29Q24 41.5 23 35.5H61V33H22Q17 33 16 28Q16 27 17 27"/></svg>
 		peer-file-send
 	</div>
-	<button id="install" type="button" hidden>
+	<button id="install" type="button" aria-controls="install-hint" hidden>
 		<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M5 21h14"/></svg>
 		<span>Install app</span>
 	</button>
@@ -33,6 +33,7 @@
 	</button>
 	<button id="cancel" type="button" hidden>Cancel</button>
 </header>
+<p class="hint" id="install-hint" hidden>To install, open the browser's Share menu, then choose Add to Home Screen.</p>
 
 <main>
 	<section id="home" class="home">
