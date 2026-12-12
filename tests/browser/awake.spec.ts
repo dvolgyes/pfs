@@ -10,12 +10,12 @@ interface Wake {
 
 /** A screen wake lock that counts the locks it gives, and drops them all on `drop`, as a browser does on hiding. */
 function stub(): void {
-	const locks: { released: boolean }[] = [];
+	const locks: { released: boolean; end(): void }[] = [];
 	const wake: Wake = {
 		asked: () => locks.length,
 		held: () => locks.filter((lock) => !lock.released).length,
 		drop: () => {
-			for (const lock of locks) lock.released = true;
+			for (const lock of locks) lock.end();
 		},
 	};
 	(window as unknown as { wake: Wake }).wake = wake;
@@ -23,11 +23,17 @@ function stub(): void {
 		configurable: true,
 		value: {
 			request: async () => {
+				const heard: (() => void)[] = [];
 				const lock = {
 					released: false,
-					release: async () => {
+					end: () => {
+						if (lock.released) return;
 						lock.released = true;
+						for (const listener of heard) listener();
 					},
+					release: async () => lock.end(),
+					addEventListener: (_type: string, listener: () => void) =>
+						heard.push(listener),
 				};
 				locks.push(lock);
 				return lock;
@@ -35,6 +41,9 @@ function stub(): void {
 		},
 	});
 }
+
+const lit = (page: Page, flow: string) =>
+	page.locator(`#${flow}`).getByText("The screen stays on");
 
 const wake = (page: Page) => ({
 	asked: () =>
@@ -63,12 +72,40 @@ test("the page keeps the screen on while it offers a file, asks again after a dr
 	});
 	await expect(page.locator("#code")).not.toBeEmpty();
 	await expect.poll(lock.held).toBe(1);
+	await expect(lit(page, "send")).toBeVisible();
 	await lock.drop();
+	await expect(lit(page, "send")).toBeHidden();
 	await page.locator("#code").click();
 	await expect.poll(lock.asked).toBe(2);
 	expect(await lock.held()).toBe(1);
+	await expect(lit(page, "send")).toBeVisible();
 	await page.getByRole("button", { name: "Cancel" }).click();
 	await expect.poll(lock.held).toBe(0);
+	await expect(lit(page, "send")).toBeHidden();
+});
+
+test("the page does not say that the screen stays on when the browser refuses the lock", async ({
+	page,
+	hub: _relays,
+}) => {
+	await page.addInitScript(() =>
+		Object.defineProperty(navigator, "wakeLock", {
+			configurable: true,
+			value: { request: () => Promise.reject(new Error("NotAllowedError")) },
+		}),
+	);
+	await page.goto("/");
+	await page.locator("#pick").setInputFiles({
+		name: "page.bin",
+		mimeType: "application/octet-stream",
+		buffer: randomBytes(1024),
+	});
+	await expect(page.locator("#code")).not.toBeEmpty();
+	await page.locator("#code").click();
+	await expect(
+		page.getByText("Keep this tab open until the transfer finishes."),
+	).toBeVisible();
+	await expect(lit(page, "send")).toBeHidden();
 });
 
 test("the page keeps the screen on while it receives, asks again when it is visible again, and lets go when the transfer ends", async ({
@@ -85,17 +122,21 @@ test("the page keeps the screen on while it receives, asks again when it is visi
 			},
 		);
 		expect(await lock.held()).toBe(1);
+		await expect(lit(page, "connect")).toBeVisible();
 		await lock.drop();
+		await expect(lit(page, "connect")).toBeHidden();
 		await page.evaluate(() =>
 			document.dispatchEvent(new Event("visibilitychange")),
 		);
 		await expect.poll(lock.asked).toBe(2);
 		expect(await lock.held()).toBe(1);
+		await expect(lit(page, "connect")).toBeVisible();
 		await page.getByRole("button", { name: "Decline" }).click();
 		await expect(page.locator("#receive-status")).toHaveText(
 			"Declined. No file was transferred.",
 		);
 		await expect.poll(lock.held).toBe(0);
+		await expect(lit(page, "connect")).toBeHidden();
 		expect(await send.run.exit).toBe(1);
 	} finally {
 		send.run.child.kill("SIGKILL");

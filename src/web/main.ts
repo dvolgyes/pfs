@@ -115,7 +115,10 @@ function start(): void {
 	const choice = byId("choice");
 	const save = byId<HTMLButtonElement>("save");
 	const warning = byId("offer-warning");
-	const awake = new Awake(screenLock);
+	const lit = document.querySelectorAll<HTMLElement>(".awake");
+	const awake = new Awake(screenLock, (held) => {
+		for (const line of lit) line.hidden = !held;
+	});
 	document.addEventListener("visibilitychange", () => void awake.keep());
 	document.addEventListener("pointerdown", () => void awake.keep());
 	const receiving: Shown = {
