@@ -41,18 +41,46 @@ function done(
 	return work.then(() => undefined, fail(action));
 }
 
+/** The fewest bytes that the page gathers in memory before it writes them. */
+const least = 1024 * 1024;
+
+/**
+ * Writes the file through a writable stream, `least` bytes or more at a time, because Chromium takes about 1 ms for
+ * each write: 64 KiB writes ran at 81 MiB/s and 1 MiB writes at 183 MiB/s.
+ */
 function store(
 	writable: FileSystemWritableFileStream,
 	name: string,
 	gone: () => Promise<Fault | undefined>,
 ): Store {
+	let pending: Uint8Array<ArrayBuffer>[] = [];
+	let waiting = 0;
+	const flush = (): Promise<Fault | undefined> => {
+		if (waiting === 0) return Promise.resolve(undefined);
+		const data = new Uint8Array(waiting);
+		let at = 0;
+		for (const part of pending) {
+			data.set(part, at);
+			at += part.length;
+		}
+		pending = [];
+		waiting = 0;
+		return done("Writing the file", writable.write(data));
+	};
 	return {
-		write: (data) =>
-			done("Writing the file", writable.write(data as Uint8Array<ArrayBuffer>)),
-		truncate: (bytes) => done("Cutting the file", writable.truncate(bytes)),
+		write: (data) => {
+			pending.push(data as Uint8Array<ArrayBuffer>);
+			waiting += data.length;
+			return waiting >= least ? flush() : Promise.resolve(undefined);
+		},
+		truncate: async (bytes) =>
+			(await flush()) ?? done("Cutting the file", writable.truncate(bytes)),
 		commit: async () =>
+			(await flush()) ??
 			(await done("Saving the file", writable.close())) ?? { saved: name },
 		async discard() {
+			pending = [];
+			waiting = 0;
 			const stopped = await done("Stopping the file", writable.abort());
 			return (await gone()) ?? stopped;
 		},
@@ -244,9 +272,6 @@ function open(name: string): Promise<IDBDatabase> {
 		opening.onerror = () => reject(opening.error);
 	});
 }
-
-/** The fewest bytes that the page gathers in memory before it stores them as one part. */
-const least = 1024 * 1024;
 
 /**
  * The most parts that a file of a known size gets. Firefox 162 holds the whole download in memory when its Blob
