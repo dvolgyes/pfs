@@ -28,12 +28,12 @@ export interface Store extends Sink {
 	discard(): Promise<Fault | undefined>;
 }
 
-/** The offer as the user sees it: the name has passed the name rule and `from` is safe to show. */
+/** The offer as the user sees it: the name has passed the name rule and `message` is safe to show. */
 export interface Shown {
 	readonly name: string;
 	readonly bytes: number;
 	readonly digest: boolean;
-	readonly from?: string;
+	readonly message?: string;
 }
 
 export type Outcome =
@@ -196,9 +196,9 @@ export async function fetch(options: Fetching): Promise<Fetch> {
 			name: named.name,
 			bytes: offer.bytes,
 			digest: offer.digest,
-			...(offer.from === undefined
+			...(offer.message === undefined
 				? {}
-				: { from: shown(offer.from, limits.from) }),
+				: { message: shown(offer.message, limits.message) }),
 		};
 		phase = "deciding";
 		const yes = await options.decide(view);

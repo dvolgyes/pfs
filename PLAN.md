@@ -28,7 +28,7 @@ The sections "Tar and receive rules" and "Prior art and references" hold text th
 | Lost connection | The peers find each other again, agree on the stored byte count, and continue from there (2026-12-11) |
 
 ```text
-npx peer-file-send send PATH... [--bits 64|96|128 | --words N] [--from NAME] [--digest]
+npx peer-file-send send PATH... [--bits 64|96|128 | --words N] [--message TEXT] [--digest]
 npx peer-file-send receive CODE|LINK|"WORDS" [-o DIR] [--yes --max-bytes N]
 Web: https://dvolgyes.github.io/peer-file-send/#ID
 ```
@@ -118,10 +118,11 @@ Trystero password: the canonical ID string.
 The page reads the fragment and then removes it from the address bar with `history.replaceState`.
 
 **Control protocol** (Trystero action `sf-ctl`, JSON, 8 KiB limit in the `onReceive` gate, validator before any use):
-`hello {version, role}`, `offer {kind: file|tar, name, bytes, files, digest, from?}`, `accept`, `refuse`, `ack {bytes}`, `done`, `abort {reason}`, `busy`.
+`hello {version, role}`, `offer {kind: file|tar, name, bytes, files, digest, message?}`, `accept`, `refuse`, `ack {bytes}`, `done`, `abort {reason}`, `busy`.
 The sender serves the first peer that completes `hello` with the role `receiver` and answers `busy` to any other.
 Two peers with the same role abort with a message that names the conflict.
-`--from` has no default, so the tool does not disclose the OS user name.
+`--message` (on the page: an optional field) has no default, so the tool does not disclose the OS user name.
+The message is free text of at most 200 UTF-16 code units, such as the sender's name or a remark; the receiver shows it only when it is present, marked as not verified (owner decision, 2026-12-12).
 `receive --yes` skips the prompt and is accepted only together with `--max-bytes`.
 
 **Data path and flow control.**

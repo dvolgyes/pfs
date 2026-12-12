@@ -218,15 +218,18 @@ test("the prompt shows the offer and a no refuses it", {
 	await writeFile(file, "hello");
 	const out = join(dir, "out");
 	await mkdir(out);
-	const send = await sender(t, [file, ...net, "--from", "Ann"]);
+	const send = await sender(t, [file, ...net, "--message", "Ann: the notes"]);
 	const receive = cli(t, ["receive", send.code, "-o", out, ...net], "n\n");
 	assert.equal(await receive.exit, 1);
 	assert.equal(await send.run.exit, 1);
-	assert.match(receive.err.join(""), /"a\.txt", 5 B, from "Ann"\? \[y\/N\]/);
+	assert.match(
+		receive.err.join(""),
+		/"a\.txt", 5 B, with the message "Ann: the notes" \(not verified\)\? \[y\/N\]/,
+	);
 	assert.deepEqual(await readdir(out), []);
 });
 
-test("the sender refuses a name outside the name rule and control characters in --from", {
+test("the sender refuses a name outside the name rule and control characters in --message", {
 	timeout: 20_000,
 }, async (t) => {
 	const { dir } = await setup(t);
@@ -237,9 +240,9 @@ test("the sender refuses a name outside the name rule and control characters in 
 	assert.match(dotted.err.join(""), /name/i);
 	const plain = join(dir, "a.txt");
 	await writeFile(plain, "x");
-	const escaped = cli(t, ["send", plain, "--from", "Ann\u001b[2J"]);
+	const escaped = cli(t, ["send", plain, "--message", "Ann\u001b[2J"]);
 	assert.equal(await escaped.exit, 2);
-	assert.match(escaped.err.join(""), /--from/);
+	assert.match(escaped.err.join(""), /--message/);
 	assert.deepEqual(dotted.out, []);
 	assert.deepEqual(escaped.out, []);
 });

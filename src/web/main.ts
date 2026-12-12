@@ -15,6 +15,7 @@ import {
 } from "../core/id.ts";
 import { check } from "../core/name.ts";
 import { create as phrase } from "../core/phrase.ts";
+import { limits } from "../core/protocol.ts";
 import { encode, path } from "../core/qr.ts";
 import { defaults, stun } from "../p2p/config.ts";
 import { type Fetch, fetch, type Shown as Offer } from "../p2p/receiver.ts";
@@ -77,6 +78,8 @@ function start(): void {
 	const share = byId<HTMLButtonElement>("share");
 	const code = byId<HTMLFieldSetElement>("size");
 	const close = byId<HTMLButtonElement>("send-close");
+	const note = byId<HTMLInputElement>("message");
+	note.maxLength = limits.message;
 	const sending: Shown = {
 		status: byId("send-status"),
 		bar: byId("send-progress"),
@@ -121,6 +124,7 @@ function start(): void {
 		quit();
 		const mine = offers;
 		code.disabled = false;
+		note.disabled = false;
 		close.textContent = "Cancel";
 		reset(sending, "Waiting for the receiver.");
 		const shown = report(sending);
@@ -134,10 +138,12 @@ function start(): void {
 			join: { id, relays: defaults, stun },
 			file: offered(file, named.name),
 			digest: false,
+			message: () => note.value.trim() || undefined,
 			report: {
 				...shown,
 				status(text) {
 					code.disabled = true;
+					note.disabled = true;
 					shown.status(text);
 				},
 			},
@@ -178,10 +184,13 @@ function start(): void {
 		title.textContent = "Accept this file?";
 		byId("room").hidden = true;
 		byId("offer").hidden = false;
-		byId("offer-from").textContent =
-			offer.from === undefined
-				? "The sender gave no name."
-				: `From “${offer.from}” (not verified)`;
+		const line = byId("offer-message");
+		const label = document.createElement("small");
+		label.textContent = "Message from the sender, not verified";
+		line.hidden = offer.message === undefined;
+		line.replaceChildren(
+			...(offer.message === undefined ? [] : [label, `“${offer.message}”`]),
+		);
 		wanted = offer.name;
 		const name = byId("offer-name");
 		name.textContent = offer.name;

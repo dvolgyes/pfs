@@ -37,7 +37,8 @@ export interface Serving {
 	readonly digest: boolean;
 	/** The SHA-256 for the chained digest; `crypto.subtle` when absent. */
 	readonly hash?: Hash;
-	readonly from?: string;
+	/** The sender's message, read when a receiver joins, so that the page can take it until then. */
+	readonly message?: () => string | undefined;
 	readonly report: Report;
 	/** How long a transfer waits for its receiver after a lost connection, in milliseconds. */
 	readonly pause?: number;
@@ -201,6 +202,7 @@ export async function serve(options: Serving): Promise<Serve> {
 						? "A receiver joined; waiting for its answer."
 						: "A receiver joined; waiting for it to resume.",
 				);
+				const message = options.message?.();
 				peer
 					.send({
 						type: "offer",
@@ -208,7 +210,7 @@ export async function serve(options: Serving): Promise<Serve> {
 						bytes: file.bytes,
 						digest: options.digest,
 						...(first ? { transfer } : {}),
-						...(options.from === undefined ? {} : { from: options.from }),
+						...(message === undefined ? {} : { message }),
 					})
 					.catch(() => {});
 			},

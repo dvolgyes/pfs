@@ -58,7 +58,7 @@ export async function send(args: string[]): Promise<number | Misuse> {
 			...shared,
 			bits: { type: "string" },
 			words: { type: "string" },
-			from: { type: "string" },
+			message: { type: "string" },
 			digest: { type: "boolean", default: false },
 		},
 	});
@@ -66,10 +66,15 @@ export async function send(args: string[]): Promise<number | Misuse> {
 	const { values, positionals } = parsed;
 	if (positionals.length !== 1)
 		return { misuse: "Give exactly one file to send." };
-	const from = values.from;
-	if (from !== undefined && (from === "" || shown(from, limits.from) !== from))
+	const message = values.message;
+	if (
+		message !== undefined &&
+		(message === "" ||
+			message.length > limits.message ||
+			shown(message, limits.message) !== message)
+	)
 		return {
-			misuse: `--from must be 1 to ${limits.from} characters without control characters.`,
+			misuse: `--message must be 1 to ${limits.message} characters without control characters.`,
 		};
 	const join = await network(values);
 	if (misused(join)) return join;
@@ -95,7 +100,7 @@ export async function send(args: string[]): Promise<number | Misuse> {
 		file: { ...file, name: named.name },
 		digest: values.digest,
 		hash: native,
-		...(from === undefined ? {} : { from }),
+		...(message === undefined ? {} : { message: () => message }),
 		report: stderr,
 	});
 	const signal = await interruptible(serving, () =>

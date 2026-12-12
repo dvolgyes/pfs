@@ -37,8 +37,11 @@ function limit(text: string | undefined): Parsed<number | undefined> {
 }
 
 function describe(offer: Shown): string {
-	const from = offer.from === undefined ? "" : `, from "${offer.from}"`;
-	return `"${offer.name}", ${size(offer.bytes)}${from}`;
+	const note =
+		offer.message === undefined
+			? ""
+			: `, with the message "${offer.message}" (not verified)`;
+	return `"${offer.name}", ${size(offer.bytes)}${note}`;
 }
 
 /**

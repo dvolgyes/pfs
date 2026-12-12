@@ -8,7 +8,7 @@ import { cli, digest, enter, mib, sender, test, undialog } from "./peers.ts";
 
 test.describe.configure({ timeout: 120_000 });
 
-test("the page sends a file to the CLI, with progress", async ({
+test("the page sends a file and a message to the CLI, with progress", async ({
 	page,
 	hub,
 	dir,
@@ -21,6 +21,7 @@ test("the page sends a file to the CLI, with progress", async ({
 		buffer: data,
 	});
 	await expect(page.locator("#code")).not.toBeEmpty();
+	await page.getByLabel("Message to the receiver").fill("  Ann: the notes ");
 	const code = (await page.locator("#code").textContent()) ?? "";
 	const receiver = cli([
 		"receive",
@@ -38,10 +39,14 @@ test("the page sends a file to the CLI, with progress", async ({
 		await expect(page.locator("#send-progress")).toBeVisible({
 			timeout: 60_000,
 		});
+		await expect(page.getByLabel("Message to the receiver")).toBeDisabled();
 		await expect(page.locator("#send-status")).toHaveText("Sent.", {
 			timeout: 60_000,
 		});
 		expect(await receiver.exit, receiver.err.join("")).toBe(0);
+		expect(receiver.err.join("")).toContain(
+			'"page.bin", 8.0 MiB, with the message "Ann: the notes" (not verified).',
+		);
 	} finally {
 		receiver.child.kill("SIGKILL");
 		await test.info().attach("receiver", { body: receiver.err.join("") });
@@ -110,15 +115,15 @@ test.describe("the page receives from the CLI", () => {
 		const data = randomBytes(8 * mib);
 		const file = join(dir, "cli.bin");
 		await writeFile(file, data);
-		const send = await sender(file, hub, ["--from", "Ann"]);
+		const send = await sender(file, hub, ["--message", "Ann: the notes"]);
 		try {
 			await page.addInitScript(dialog);
 			await enter(page, send.code);
 			await expect(page.locator("#offer-name")).toHaveText("cli.bin", {
 				timeout: 60_000,
 			});
-			await expect(page.locator("#offer-from")).toHaveText(
-				"From “Ann” (not verified)",
+			await expect(page.locator("#offer-message")).toHaveText(
+				"Message from the sender, not verified“Ann: the notes”",
 			);
 			await expect(page.locator("#offer-size")).toHaveText("8.4 MB");
 			await page.getByRole("button", { name: "Accept" }).click();
@@ -150,10 +155,10 @@ test.describe("the page receives from the CLI", () => {
 			expect(await page.evaluate(() => "showSaveFilePicker" in window)).toBe(
 				false,
 			);
-			await expect(page.locator("#offer-from")).toHaveText(
-				"The sender gave no name.",
-				{ timeout: 60_000 },
-			);
+			await expect(page.locator("#offer-name")).toHaveText("cli.bin", {
+				timeout: 60_000,
+			});
+			await expect(page.locator("#offer-message")).toBeHidden();
 			await page.getByRole("button", { name: "Accept" }).click();
 			await expect(page.locator("#save")).toBeVisible({ timeout: 60_000 });
 			expect(await send.run.exit, send.run.err.join("")).toBe(0);

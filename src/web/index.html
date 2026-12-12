@@ -70,6 +70,10 @@
 			<label><input type="radio" name="size" value="128" checked>128 bits</label>
 			<label><input type="radio" name="size" value="words">Words</label>
 		</fieldset>
+		<div class="note">
+			<label for="message">Message to the receiver <span>(optional)</span></label>
+			<input id="message" type="text" autocomplete="off" placeholder="Your name, or what the file is">
+		</div>
 		<div class="pair">
 			<button type="button" id="copy">Copy link</button>
 			<button type="button" id="share" hidden>Share link</button>
@@ -111,7 +115,7 @@
 		</div>
 		<div class="ticket-shadow" id="offer" hidden>
 			<figure class="ticket offer">
-				<p id="offer-from"></p>
+				<p id="offer-message" hidden></p>
 				<figcaption class="stub">
 					<span id="offer-name"></span>
 					<span id="offer-size"></span>

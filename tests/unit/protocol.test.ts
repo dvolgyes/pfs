@@ -32,7 +32,7 @@ test("valid control messages come back with only their known fields", () => {
 			bytes: 9,
 			digest: true,
 			transfer,
-			from: "Ann",
+			message: "Ann: the slides for Monday",
 		}),
 		{
 			type: "offer",
@@ -40,7 +40,7 @@ test("valid control messages come back with only their known fields", () => {
 			bytes: 9,
 			digest: true,
 			transfer,
-			from: "Ann",
+			message: "Ann: the slides for Monday",
 		},
 	);
 	assert.deepEqual(control({ type: "resume", transfer, bytes: 7 }), {
@@ -84,7 +84,7 @@ test("invalid control messages are refused", () => {
 			name: "a",
 			bytes: 1,
 			digest: false,
-			from: "x".repeat(limits.from + 1),
+			message: "x".repeat(limits.message + 1),
 		},
 		{ type: "resume", transfer, bytes: -1 },
 		{ type: "resume", transfer: `${transfer}=`, bytes: 1 },

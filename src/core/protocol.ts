@@ -10,8 +10,8 @@ export const version = 1;
 export const limits = {
 	/** Longest file name, in UTF-16 code units. */
 	name: 255,
-	/** Longest sender name, in UTF-16 code units. */
-	from: 64,
+	/** Longest sender message, in UTF-16 code units. */
+	message: 200,
 	reason: 200,
 	/** Longest text message on the data channel, in characters. */
 	text: 1024,
@@ -32,7 +32,7 @@ export type Offer = {
 	readonly bytes: number;
 	readonly digest: boolean;
 	readonly transfer?: string;
-	readonly from?: string;
+	readonly message?: string;
 };
 
 export type Control =
@@ -92,18 +92,18 @@ function text(value: unknown, max: number): value is string {
 }
 
 function offer(message: Fields): Offer | undefined {
-	const { name, bytes, digest, transfer, from } = message;
+	const { name, bytes, digest, transfer, message: note } = message;
 	if (!text(name, limits.name) || !count(bytes) || typeof digest !== "boolean")
 		return undefined;
 	if (transfer !== undefined && !isTransfer(transfer)) return undefined;
-	if (from !== undefined && !text(from, limits.from)) return undefined;
+	if (note !== undefined && !text(note, limits.message)) return undefined;
 	return {
 		type: "offer",
 		name,
 		bytes,
 		digest,
 		...(transfer === undefined ? {} : { transfer }),
-		...(from === undefined ? {} : { from }),
+		...(note === undefined ? {} : { message: note }),
 	};
 }
 

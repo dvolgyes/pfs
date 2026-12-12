@@ -95,7 +95,7 @@ async function pair(
 		sink?: Kept;
 		decide?: Fetching["decide"];
 		sent?: ReturnType<typeof file>;
-		from?: string;
+		message?: string;
 	} = {},
 ) {
 	const list = await relays(t);
@@ -110,7 +110,9 @@ async function pair(
 		join: { id, relays: list, stun: [], polyfill: sendSide.polyfill },
 		file: source,
 		digest: options.digest ?? false,
-		...(options.from === undefined ? {} : { from: options.from }),
+		...(options.message === undefined
+			? {}
+			: { message: () => options.message }),
 		report: report(log),
 		pause: 20_000,
 	});
@@ -139,14 +141,14 @@ for (const digest of [false, true]) {
 		const data = randomBytes(3 * 1024 * 1024 + 123);
 		const { sender, receiver, sink, offers } = await pair(t, data, {
 			digest,
-			from: "Ann\u001b[31m",
+			message: "Ann\u001b[31m",
 		});
 		assert.deepEqual(await sender.outcome, { ok: true });
 		assert.deepEqual(await receiver.outcome, { ok: true, saved: "kept" });
 		assert.ok(Buffer.from(sink.data()).equals(data));
 		assert.equal(sink.state(), "committed");
 		assert.deepEqual(offers, [
-			{ name: "a.bin", bytes: data.length, digest, from: "Ann�[31m" },
+			{ name: "a.bin", bytes: data.length, digest, message: "Ann�[31m" },
 		]);
 	});
 }
