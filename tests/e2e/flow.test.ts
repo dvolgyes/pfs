@@ -131,7 +131,18 @@ async function pair(
 		await sender.cancel("The test ended.");
 		await receiver.cancel("The test ended.");
 	});
-	return { sender, receiver, sink, source, offers, log, sendSide, receiveSide };
+	return {
+		sender,
+		receiver,
+		sink,
+		source,
+		offers,
+		log,
+		sendSide,
+		receiveSide,
+		id,
+		list,
+	};
 }
 
 test("a file arrives whole and both sides check its hash", async (t) => {
@@ -146,6 +157,27 @@ test("a file arrives whole and both sides check its hash", async (t) => {
 	assert.deepEqual(offers, [
 		{ name: "a.bin", bytes: data.length, message: "Ann�[31m" },
 	]);
+});
+
+test("a key serves one transfer: a later receiver gets no offer", async (t) => {
+	const { sender, receiver, id, list } = await pair(t, randomBytes(50_000));
+	assert.deepEqual(await sender.outcome, { ok: true });
+	assert.equal((await receiver.outcome).ok, true);
+	const log: string[] = [];
+	let asked = false;
+	const late = await fetch({
+		join: { id, relays: list, stun: [], polyfill },
+		report: report(log),
+		decide: async () => {
+			asked = true;
+			return true;
+		},
+		create: async () => store(),
+	});
+	t.after(() => late.cancel("The test ended."));
+	await sleep(4000);
+	assert.equal(asked, false);
+	assert.deepEqual(log, []);
 });
 
 test("a receiver refuses an offer without the hash before it asks the user", async (t) => {
