@@ -360,7 +360,7 @@ function start(): void {
 						: place === "memory"
 							? held(offer.name)
 							: place === "database"
-								? await shelved(offer.name)
+								? await shelved(offer.name, offer.bytes)
 								: await staged(offer.name);
 				if ("error" in made) return made;
 				const store = "store" in made ? made.store : made;

@@ -134,3 +134,29 @@ Consequences: the wait after 100 % and about 1.7 GB of the peak are gone, but th
 The OPFS path did not grow in the same test, so the growth comes from the database Blobs, not from the download itself.
 The warning and the limits stay.
 It is not known whether Firefox for Android now receives 1.7 GB in a private tab.
+
+## Amendment: at most 8 parts in the page database (2026-12-12)
+
+Context: the growth of the download comes from the number of database Blobs that the file joins, not from the private window.
+In Firefox 162 (Playwright build 1586), a File that joins 8 or fewer database Blobs downloads from disk, and one that joins 9 or more makes the parent process hold the whole file in anonymous memory until the page revokes the URL and deletes the database.
+The limit was exact in repeated runs at 1000 MiB with 8, 9, 10, 11, 12, 16, 20, 27, 125 and 1000 records; the size of a record did not matter.
+A normal window with the database store forced grew the same as a private window, so the private-mode encryption is not the cause.
+
+Decision: `shelved` gets the size from the offer and stores parts of at least `size / 8` bytes (at least 1 MiB), so a file has at most 8 parts.
+A 1.7 GB receive into the page database, by the page's own save code in the Playwright Firefox build, measured the growth of resident memory over the start:
+
+| Parts | Write | Download | Parent, peak | Tab, peak | All processes, peak |
+| -- | -- | -- | -- | -- | -- |
+| 1 MiB each (1700 parts) | 7.9 s | 3.9 s | 1675 MB (download) | 115 MB | 1812 MB |
+| 8 parts of 213 MiB | 5.4 s | 2.6 s | 250 MB (write) | 607 MB (write) | 719 MB |
+
+Alternatives considered:
+
+- Join the parts into 8 records at the commit: it worked at 1000 MiB, but at 1.7 GB it failed with a quota error, because Firefox keeps the space of a deleted record while the page still holds its Blob, and the page cannot force the garbage collection that releases it.
+- Stream the download through a service worker: at 200 MiB the parent grew by 753 MB, more than the plain download.
+- Join everything into one record: the join itself grew the parent by the file size.
+
+Consequences: the memory need moves from the download to the write and is about a quarter of the file: the tab holds one part twice (the chunks and their Blob), and the parent holds one part while it stores it.
+A resume that cuts inside a stored part reads up to one part into memory.
+The limit of 8 comes from one Firefox version and can change; a later version with a lower limit brings the growth back but does not break the transfer.
+The warning and the limits stay.

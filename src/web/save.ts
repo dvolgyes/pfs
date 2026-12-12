@@ -137,8 +137,8 @@ export async function staged(name: string): Promise<Staged | Fault> {
 export const cap = 256 * 1024 * 1024;
 
 /**
- * The file sizes for the page database (owner decision, 2026-12-12). Firefox still needs about the file size in memory
- * for the download from the page database, so the page warns above `advised` and refuses above `limit`.
+ * The file sizes for the page database (owner decision, 2026-12-12). Firefox needs about a quarter of the file size in
+ * memory while it stores a part (`shelved`), so the page warns above `advised` and refuses above `limit`.
  */
 export const shelf = { advised: 512_000_000, limit: 2_000_000_000 } as const;
 
@@ -245,18 +245,29 @@ function open(name: string): Promise<IDBDatabase> {
 	});
 }
 
-/** The bytes that the page gathers in memory before it stores them as one part. */
-const batch = 1024 * 1024;
+/** The fewest bytes that the page gathers in memory before it stores them as one part. */
+const least = 1024 * 1024;
 
 /**
- * Stores the file as Blob parts in a page database of its own, for a browser that denies the page the origin-private
- * file system, as Firefox does in a private window. Firefox keeps such Blobs on disk, so only the last unstored part
- * stays in memory. A Web Lock marks the database as in use, so that `sweep` in another tab leaves it alone. The
- * commit joins the stored Blobs into one file without reading them, so the download reads from disk; Firefox cannot
- * read a database Blob after its database is deleted, so the database stays until `remove`. When that delete fails,
- * the lock is released all the same, and the next `sweep` deletes the database.
+ * The most parts that a file of a known size gets. Firefox 162 holds the whole download in memory when its Blob
+ * joins 9 or more database Blobs, and reads it from disk when it joins 8 or fewer.
  */
-export async function shelved(name: string): Promise<Staged | Fault> {
+const most = 8;
+
+/**
+ * Stores the file of `size` bytes as Blob parts in a page database of its own, for a browser that denies the page the
+ * origin-private file system, as Firefox does in a private window. Firefox keeps such Blobs on disk, so only the last
+ * unstored part stays in memory; a part holds at least `size / most` bytes, so the file has at most `most` parts. A
+ * Web Lock marks the database as in use, so that `sweep` in another tab leaves it alone. The commit joins the stored
+ * Blobs into one file without reading them, so the download reads from disk; Firefox cannot read a database Blob
+ * after its database is deleted, so the database stays until `remove`. When that delete fails, the lock is released
+ * all the same, and the next `sweep` deletes the database.
+ */
+export async function shelved(
+	name: string,
+	size: number,
+): Promise<Staged | Fault> {
+	const batch = Math.max(least, Math.ceil(size / most));
 	const id = prefix + crypto.randomUUID();
 	const release = await hold(id);
 	const db = await settle("Opening the page database", open(id));

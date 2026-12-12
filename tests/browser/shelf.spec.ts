@@ -74,7 +74,7 @@ test("the database copy keeps the bytes across parts, cuts them on a resume, and
 		];
 		const out: Record<string, unknown> = {};
 		for (const [label, steps, expected] of cases) {
-			const copy = await shelved("a.bin");
+			const copy = await shelved("a.bin", expected.length);
 			if ("error" in copy) return { [label]: copy.error };
 			await steps(copy.store);
 			const saved = await copy.store.commit();
@@ -113,7 +113,7 @@ test("the database copy is gone after remove and after discard", async ({
 		const { shelved } = await import(path);
 		const out: Record<string, unknown> = {};
 		for (const end of ["remove", "discard"]) {
-			const copy = await shelved("a.bin");
+			const copy = await shelved("a.bin", 2_000_000);
 			await copy.store.write(new Uint8Array(2_000_000));
 			const listed = (await indexedDB.databases()).length;
 			if (end === "discard") await copy.store.discard();
@@ -142,7 +142,7 @@ test("the commit keeps the database for the download, and remove deletes it", as
 			(await indexedDB.databases()).filter((entry) =>
 				entry.name?.startsWith("peer-file-send/incoming/"),
 			).length;
-		const copy = await shelved("a.bin");
+		const copy = await shelved("a.bin", 2_500_000);
 		const data = Uint8Array.from({ length: 2_500_000 }, (_, i) => i & 255);
 		await copy.store.write(data);
 		const saved = await copy.store.commit();
@@ -163,13 +163,57 @@ test("the commit keeps the database for the download, and remove deletes it", as
 	});
 });
 
+test("a file of many megabytes takes at most 8 parts and keeps the bytes in order", async ({
+	page,
+}) => {
+	const result = await page.evaluate(async () => {
+		const path = "/src/web/save.js";
+		const { shelved } = await import(path);
+		const length = 21_000_123;
+		const copy = await shelved("a.bin", length);
+		const data = Uint8Array.from(
+			{ length },
+			(_, i) => (i * 7 + (i >> 16)) & 255,
+		);
+		for (let at = 0; at < length; at += 1_000_000)
+			await copy.store.write(data.slice(at, at + 1_000_000));
+		const saved = await copy.store.commit();
+		const [entry] = (await indexedDB.databases()).filter((one) =>
+			one.name?.startsWith("peer-file-send/incoming/"),
+		);
+		const records = await new Promise<number>((done) => {
+			const opening = indexedDB.open(entry?.name ?? "");
+			opening.onsuccess = () => {
+				const counting = opening.result
+					.transaction("parts")
+					.objectStore("parts")
+					.count();
+				counting.onsuccess = () => {
+					opening.result.close();
+					done(counting.result);
+				};
+			};
+		});
+		const file = await copy.file();
+		const bytes = new Uint8Array(await file.arrayBuffer());
+		const same =
+			bytes.length === length && bytes.every((byte, i) => byte === data[i]);
+		await copy.remove();
+		return { saved, records, same };
+	});
+	expect(result.saved).toEqual({ saved: "a.bin" });
+	expect(result.records).toBeLessThanOrEqual(8);
+	expect(result.same).toBe(true);
+	expect(await page.evaluate(names)).toEqual([]);
+});
+
 test("sweep deletes the database copies that no open page holds, and keeps held ones", async ({
 	page,
 }) => {
 	const kept = await page.evaluate(async () => {
 		const path = "/src/web/save.js";
 		const { shelved, sweep } = await import(path);
-		const held = await shelved("a.bin");
+		const held = await shelved("a.bin", 10);
 		await held.store.write(new Uint8Array(10));
 		await new Promise((done) => {
 			const open = indexedDB.open(
