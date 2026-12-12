@@ -4,11 +4,6 @@ import { site } from "./site.ts";
 
 const notices = [
 	"licenses/peer-file-send.txt",
-	"licenses/trystero-core.txt",
-	"licenses/noble-secp256k1.txt",
-	"licenses/mqtt.txt",
-	"licenses/barcode-detector.txt",
-	"licenses/zxing-wasm.txt",
 	"licenses/zxing-wasm-cpp.txt",
 	"licenses/zxing-cpp.txt",
 	"licenses/trystero.txt",
@@ -41,6 +36,21 @@ test("the page works under the /pfs/ path of GitHub Pages, and ships the licence
 				);
 			}),
 		).toEqual([true, true]);
+		const listed = await page.evaluate(async () => {
+			const data = await (await fetch("src/core/licenses.json")).json();
+			return [
+				...data.direct.flatMap(
+					(part: { text?: string; indirect: object[] }) => [
+						part,
+						...part.indirect,
+					],
+				),
+				...data.bundled,
+			]
+				.map((part: { text?: string }) => part.text)
+				.filter((text: string | undefined) => text !== undefined);
+		});
+		expect(listed.length).toBeGreaterThan(40);
 		const sizes = await page.evaluate(
 			(paths) =>
 				Promise.all(
@@ -54,7 +64,7 @@ test("the page works under the /pfs/ path of GitHub Pages, and ships the licence
 				"icons/192.png",
 				"icons/apple-180.png",
 				"icon.svg",
-				...notices,
+				...new Set([...notices, ...listed]),
 			],
 		);
 		expect(sizes).toEqual(sizes.map(() => "200 true"));

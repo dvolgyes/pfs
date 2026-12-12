@@ -3,16 +3,17 @@ import { cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defaults } from "../dist/src/p2p/config.js";
+import { inventory } from "./licenses.mjs";
 
 /**
  * Assembles the static page in dist/web from the tsc output, without a bundler (ADR 0004).
  * Vendored ESM sits under vendor/, the page resolves bare specifiers through an inline import map, and the CSP allows
  * that map by its SHA-256. The scanner's wasm file must match the hash that its JavaScript was built for.
  * The service worker gets the list of the files that the page loads, and a hash of them as its cache version.
- * licenses/ gets the licence text of the project, of the vendored Trystero adapters and of each npm package that the
- * page ships (a missing text stops the build), and the Apache-2.0 texts of the zxing-cpp code in the wasm file, kept in
- * src/web/licenses because no package has them. The QR encoder and the word list keep their notices in their files,
- * and the fonts have fonts/OFL.txt.
+ * licenses/ gets the licence texts that the inventory (scripts/licenses.mjs) names: the project, the vendored Trystero
+ * adapters and each npm package that the page ships, directly or indirectly. It also gets the Apache-2.0 texts of the
+ * zxing-cpp code in the wasm file, kept in src/web/licenses because no package has them. The QR encoder and the word
+ * list keep their notices in their files, and the fonts have fonts/OFL.txt.
  */
 
 const at = (relative) => fileURLToPath(new URL(relative, import.meta.url));
@@ -30,16 +31,6 @@ const map = JSON.stringify({
 		mqtt: "./vendor/mqtt.js",
 	},
 });
-
-const notices = {
-	"peer-file-send": at("../LICENSE"),
-	trystero: at("../src/vendor/trystero/LICENSE"),
-	"trystero-core": `${modules}@trystero-p2p/core/LICENSE`,
-	"noble-secp256k1": `${modules}@noble/secp256k1/LICENSE`,
-	mqtt: `${modules}mqtt/LICENSE.md`,
-	"barcode-detector": `${modules}barcode-detector/LICENSE`,
-	"zxing-wasm": `${modules}zxing-wasm/LICENSE`,
-};
 
 const relays = Object.values(defaults).flat().join(" ");
 
@@ -98,8 +89,8 @@ for (const file of [
 	"manifest.webmanifest",
 ])
 	await cp(at(`../src/web/${file}`), `${site}${file}`, { recursive: true });
-for (const [name, source] of Object.entries(notices))
-	await cp(source, `${site}licenses/${name}.txt`);
+for (const [path, source] of Object.entries((await inventory()).copies))
+	await cp(source, `${site}${path}`);
 const page = (await readFile(at("../src/web/index.html"), "utf8"))
 	.replace('content="%CSP%"', `content="${policy}"`)
 	.replace(
@@ -110,7 +101,7 @@ if (!page.includes(policy) || !page.includes(map))
 	throw new Error("index.html lacks the CSP or the import map placeholder");
 await writeFile(`${site}index.html`, page);
 
-const loaded = /\.(html|js|mjs|css|ttf|wasm|webmanifest)$/;
+const loaded = /\.(html|js|mjs|css|ttf|wasm|webmanifest|json)$/;
 const files = (await readdir(site, { recursive: true, withFileTypes: true }))
 	.filter((entry) => entry.isFile())
 	.map((entry) =>

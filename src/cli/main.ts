@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { license } from "./license.ts";
 import { misused } from "./options.ts";
 import { receive } from "./receive.ts";
 import { send } from "./send.ts";
@@ -6,14 +7,15 @@ import { send } from "./send.ts";
 const usage = `Usage:
   peer-file-send send FILE [--bits 64|128 | --words N] [--message TEXT]
   peer-file-send receive CODE|LINK|"WORDS" [-o DIR] [--yes --max-bytes N]
+  peer-file-send license
 
-Both commands also take:
+send and receive also take:
   --backend webrtc-node|werift   the WebRTC library (default webrtc-node)
   --relay KIND=URL               a signaling relay, KIND tracker, nostr or mqtt; repeat it; replaces the defaults
   --stun URLS|none               the STUN servers
 `;
 
-const commands = { send, receive } as const;
+const commands = { send, receive, license } as const;
 
 const [name, ...args] = process.argv.slice(2);
 const command = Object.hasOwn(commands, name ?? "")

@@ -167,6 +167,33 @@ test("send prints a link to the page on GitHub Pages", {
 	);
 });
 
+test("license prints the project and every dependency licence to stdout", {
+	timeout: 20_000,
+}, async (t) => {
+	const run = cli(t, ["license"]);
+	assert.equal(await run.exit, 0);
+	assert.deepEqual(run.err, []);
+	const lines = run.out;
+	assert.match(lines[0] ?? "", /^peer-file-send \d+\.\d+\.\d+, MIT$/);
+	assert.equal(lines[1], "Copyright (c) 2026 David Völgyes");
+	const webrtc = lines.findIndex((line) =>
+		/^@webrtc-node\/webrtc \S+, MPL-2\.0, command line$/.test(line),
+	);
+	assert.ok(webrtc > 0, lines.join("\n"));
+	assert.match(lines[webrtc + 1] ?? "", /^ {2}\S+ \S+, \S+/);
+	assert.ok(
+		lines.some((line) => /^barcode-detector \S+, MIT, page$/.test(line)),
+	);
+	assert.ok(lines.includes("DM Sans fonts, OFL-1.1, page"));
+});
+
+test("license takes no arguments", { timeout: 20_000 }, async (t) => {
+	const run = cli(t, ["license", "extra"]);
+	assert.equal(await run.exit, 2);
+	assert.match(run.err.join(""), /peer-file-send license\n/);
+	assert.deepEqual(run.out, []);
+});
+
 test("send has no --digest option", { timeout: 20_000 }, async (t) => {
 	const { dir } = await setup(t);
 	const plain = join(dir, "a.txt");

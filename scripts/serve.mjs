@@ -20,6 +20,7 @@ const types = {
 	".wasm": "application/wasm",
 	".webmanifest": "application/manifest+json",
 	".txt": "text/plain; charset=utf-8",
+	".json": "application/json",
 };
 
 const [dir = "dist/web", port = "4173", prefix = "/"] = process.argv.slice(2);

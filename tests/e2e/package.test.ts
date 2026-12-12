@@ -41,4 +41,11 @@ test("the npm package holds only the CLI and its notices, and the packed CLI run
 	);
 	assert.equal(help.status, 2, help.stderr);
 	assert.match(help.stderr, /Usage:\n {2}peer-file-send send FILE/);
+	const notice = spawnSync(
+		process.execPath,
+		[join(dir, "package/dist/src/cli/main.js"), "license"],
+		{ cwd: dir, encoding: "utf8" },
+	);
+	assert.equal(notice.status, 0, notice.stderr);
+	assert.match(notice.stdout, /^@trystero-p2p\/core \S+, MIT, /m);
 });
