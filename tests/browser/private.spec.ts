@@ -37,7 +37,7 @@ test.beforeEach(async ({ page, browserName }) => {
 	if (browserName === "chromium") await page.addInitScript(deny);
 });
 
-test("a private window receives into the page database, starts the download, and deletes the database on leaving", async ({
+test("a private window receives into the page database, deletes the database once the file is complete, and starts the download", async ({
 	page,
 	hub,
 	dir,
@@ -70,9 +70,14 @@ test("a private window receives into the page database, starts the download, and
 	const saved = await download;
 	expect(saved.suggestedFilename()).toBe("cli.bin");
 	expect(digest(await readFile((await saved.path()) ?? ""))).toBe(digest(data));
-	expect(await databases(page)).toHaveLength(1);
+	expect(await databases(page)).toEqual([]);
+	const again = page.waitForEvent("download");
+	await page.getByRole("button", { name: "Save the file" }).click();
+	expect(digest(await readFile((await (await again).path()) ?? ""))).toBe(
+		digest(data),
+	);
 	await page.getByRole("button", { name: "Done" }).click();
-	await expect.poll(() => databases(page)).toEqual([]);
+	expect(await databases(page)).toEqual([]);
 });
 
 test("a private window asks without a warning for a file of 512 MB", async ({
