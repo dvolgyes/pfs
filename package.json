@@ -4,6 +4,7 @@
 	"private": true,
 	"description": "Peer-to-peer file transfer between two terminals or browsers over WebRTC, with public relays for the first contact and no server of its own.",
 	"license": "MIT",
+	"author": "David Völgyes",
 	"type": "module",
 	"engines": {
 		"node": ">=22"
