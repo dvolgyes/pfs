@@ -93,6 +93,39 @@ test("a saved light choice ignores a dark system theme", async ({ page }) => {
 	expect(await theme(page)).toBe("light");
 });
 
+const bar = (page: Page) =>
+	page.evaluate(() =>
+		[...document.querySelectorAll('meta[name="theme-color"]')].map(
+			(meta) =>
+				`${meta.getAttribute("media") ?? "all"} ${meta.getAttribute("content")}`,
+		),
+	);
+const ink = "all #10192c";
+const paper = "all #edf1fb";
+
+test("the browser bar takes the saved theme's colour, and the toggle changes it", async ({
+	page,
+}) => {
+	await page.emulateMedia({ colorScheme: "light" });
+	await page.addInitScript(() =>
+		localStorage.setItem("peer-file-send.theme", "dark"),
+	);
+	await page.goto("/");
+	expect(await bar(page)).toEqual([ink]);
+	await page.getByRole("button", { name: "Switch to light theme" }).click();
+	expect(await bar(page)).toEqual([paper]);
+});
+
+test("without a saved theme the browser bar follows the system theme", async ({
+	page,
+}) => {
+	await page.emulateMedia({ colorScheme: "dark" });
+	await page.goto("/");
+	expect(await bar(page)).toEqual([ink]);
+	await page.emulateMedia({ colorScheme: "light" });
+	await expect.poll(() => bar(page)).toEqual([paper]);
+});
+
 /** The WCAG contrast ratio of each button's text against the background it is painted on. */
 const contrasts = (page: Page) =>
 	page.evaluate(() => {

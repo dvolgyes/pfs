@@ -28,14 +28,21 @@ export function storage(): Storage | undefined {
 	}
 }
 
-/** Sets the page theme for a choice, resolving "system" with the operating system setting. */
+/**
+ * Sets the page theme and the browser bar colour for a choice, resolving "system" with the operating system setting.
+ * The bar's `theme-color` meta holds the colour of each theme in its `data-light` and `data-dark` attributes.
+ */
 export function apply(root: HTMLElement, choice: Choice): void {
-	root.dataset.theme =
+	const theme =
 		choice === "system"
 			? matchMedia(query).matches
 				? "dark"
 				: "light"
 			: choice;
+	root.dataset.theme = theme;
+	const bar = root.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+	const color = bar?.dataset[theme];
+	if (bar && color !== undefined) bar.content = color;
 }
 
 /** Saves and applies a choice; "system" removes the saved value. */
