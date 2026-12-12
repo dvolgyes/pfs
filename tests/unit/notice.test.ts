@@ -91,7 +91,7 @@ test("the built inventory names every runtime package of the lockfile, and only 
 	);
 	const lock = JSON.parse(
 		await readFile(
-			new URL("../../../package-lock.json", import.meta.url),
+			new URL("../../../npm-shrinkwrap.json", import.meta.url),
 			"utf8",
 		),
 	) as {

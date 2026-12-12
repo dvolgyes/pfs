@@ -1,10 +1,17 @@
 {
 	"name": "peer-file-send",
-	"version": "0.0.0",
-	"private": true,
+	"version": "0.1.0",
 	"description": "Peer-to-peer file transfer between two terminals or browsers over WebRTC, with public relays for the first contact and no server of its own.",
 	"license": "MIT",
 	"author": "David Völgyes",
+	"homepage": "https://dvolgyes.github.io/pfs/",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/dvolgyes/pfs.git"
+	},
+	"bugs": {
+		"url": "https://github.com/dvolgyes/pfs/issues"
+	},
 	"type": "module",
 	"engines": {
 		"node": ">=22"
@@ -16,7 +23,8 @@
 		"dist/src/cli",
 		"dist/src/core",
 		"dist/src/p2p",
-		"dist/src/vendor"
+		"dist/src/vendor",
+		"npm-shrinkwrap.json"
 	],
 	"scripts": {
 		"clean": "rm -rf dist",
@@ -27,7 +35,8 @@
 		"test": "npm run --silent build && node --test \"dist/tests/unit/**/*.test.js\"",
 		"serve": "node scripts/serve.mjs dist/web 4173",
 		"test:e2e": "npm run --silent build && node --test --test-concurrency=1 \"dist/tests/e2e/**/*.test.js\"",
-		"test:browser": "npm run --silent build && playwright test"
+		"test:browser": "npm run --silent build && playwright test",
+		"prepublishOnly": "npm run --silent build"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "2.6.10",

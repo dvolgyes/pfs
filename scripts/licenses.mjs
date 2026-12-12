@@ -4,7 +4,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 /**
  * The licence inventory: the project, each direct dependency with its indirect ones, and the code and fonts that are
- * bundled from outside npm. It is read from package-lock.json (the graph) and node_modules (each licence), so it
+ * bundled from outside npm. It is read from npm-shrinkwrap.json (the graph) and node_modules (each licence), so it
  * names exactly the versions that the build ships and needs no edit when a package changes. Only `page` and
  * `bundled` are written by hand: they change when the page loads another package or the repository copies in code. Run directly, it writes dist/src/core/licenses.json, which the
  * CLI prints and the page shows; scripts/web.mjs copies the licence texts that the page links to.
@@ -48,7 +48,7 @@ async function remote(known, name, locked) {
 	if (!response.ok) throw new Error(`${url} answered ${response.status}`);
 	const manifest = await response.json();
 	if (manifest.dist?.integrity !== locked.integrity)
-		throw new Error(`${url} has another integrity than package-lock.json`);
+		throw new Error(`${url} has another integrity than npm-shrinkwrap.json`);
 	known[key] = { integrity: locked.integrity, license: manifest.license };
 	return manifest.license;
 }
@@ -151,7 +151,7 @@ const slug = (part) =>
 export async function inventory() {
 	const manifest = JSON.parse(await readFile(`${root}package.json`, "utf8"));
 	const { packages } = JSON.parse(
-		await readFile(`${root}package-lock.json`, "utf8"),
+		await readFile(`${root}npm-shrinkwrap.json`, "utf8"),
 	);
 	const legal = await readFile(`${root}LICENSE`, "utf8");
 	const copyright = /^Copyright .+$/m.exec(legal)?.[0];
