@@ -37,3 +37,9 @@ repos:
         entry: npm run --silent test
         pass_filenames: false
         types_or: [ts, json]
+      - id: npm-audit
+        name: npm audit (known vulnerabilities in the pinned dependencies)
+        language: system
+        entry: npm audit --package-lock-only --audit-level=low
+        pass_filenames: false
+        always_run: true
