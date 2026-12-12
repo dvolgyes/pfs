@@ -167,15 +167,29 @@ export async function understand(text: string): Promise<Entry> {
 	if (found.ok) return { kind: "words", words: found.words };
 	return {
 		kind: "error",
-		error: /[0-9#-]/.test(text) ? code.error : found.error,
+		error: /[0-9#-]|:\/\//.test(text) ? code.error : found.error,
 	};
 }
 
-/** The ID from a scanned or pasted value: a bare code, or the fragment of a URL. The URL itself is never used. */
+/**
+ * The ID from a scanned or pasted value: a bare code, or the fragment of a URL. The URL itself is never used.
+ * The fragment ends at the first character that no code has, so brackets, punctuation and words that a chat or mail
+ * program puts around a link do not matter, and `%23` counts as `#`; the checksum refuses a wrong cut.
+ */
 export async function fromLink(text: string): Promise<Parsed> {
 	const value = text.trim();
-	const mark = value.indexOf("#");
-	if (mark >= 0) return parse(value.slice(mark + 1));
+	const mark = /#|%23/i.exec(value);
+	if (mark !== null)
+		return parse(
+			/^[0-9A-Za-z-]*/.exec(value.slice(mark.index + mark[0].length))?.[0] ??
+				"",
+		);
 	if (/^[\s0-9A-Za-z-]+$/.test(value)) return parse(value);
+	if (value.includes("://"))
+		return {
+			ok: false,
+			error:
+				"The link has no code. Copy the whole link, with the part after #.",
+		};
 	return { ok: false, error: "The text holds no code." };
 }

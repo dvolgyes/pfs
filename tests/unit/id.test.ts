@@ -179,6 +179,36 @@ test("a link carries the ID in the fragment and reads back", async () => {
 	assert.equal((await fromLink("javascript:alert(1)")).ok, false);
 });
 
+test("a link reads also when a chat or mail program changed the text around it", async () => {
+	const base = "https://dvolgyes.github.io/peer-file-send/";
+	const url = link(base, zero);
+	for (const text of [
+		`<${url}>`,
+		`${url}.`,
+		`(${url})`,
+		`Here is the file: ${url} thanks`,
+		`${base}%23${zero}`,
+		`${base}?x=1#${group(zero)}`,
+	])
+		assert.deepEqual(await fromLink(text), { ok: true, id: zero }, text);
+	assert.equal((await fromLink(`${url.slice(0, -1)} X`)).ok, false);
+});
+
+test("a link without the code says which part is missing", async () => {
+	const missing = {
+		ok: false,
+		error: "The link has no code. Copy the whole link, with the part after #.",
+	};
+	for (const text of ["https://example.org/", "http://127.0.0.1:4173/"]) {
+		assert.deepEqual(await fromLink(text), missing, text);
+		assert.deepEqual(
+			await understand(text),
+			{ kind: "error", error: missing.error },
+			text,
+		);
+	}
+});
+
 test("an entry reads as a code, a link, words or an error", async () => {
 	const id = await create(64);
 	assert.deepEqual(await understand("  "), { kind: "empty" });
