@@ -129,7 +129,6 @@ function start(): void {
 		meter: byId("receive-meter"),
 	};
 	let file: File | undefined;
-	let room: string | undefined;
 	let fetches = 0;
 	let fetching: Fetch | undefined;
 	let answer:
@@ -292,7 +291,6 @@ function start(): void {
 	function listen(id: string): void {
 		leave();
 		const mine = fetches;
-		room = id;
 		let handle: FileSystemFileHandle | undefined;
 		let place: Place | undefined;
 		let refused = false;
@@ -716,11 +714,10 @@ function start(): void {
 		const view = event.state?.view;
 		const ready =
 			isView(view) &&
-			(view !== "send" || file !== undefined) &&
-			(view !== "connect" || room !== undefined);
+			view !== "connect" &&
+			(view !== "send" || file !== undefined);
 		show(ready ? view : "home", "keep");
 		if (view === "send" && file !== undefined) void ticket();
-		if (view === "connect" && room !== undefined) listen(room);
 	});
 	addEventListener("hashchange", () => void arrive());
 	history.replaceState({ view: "home" }, "");

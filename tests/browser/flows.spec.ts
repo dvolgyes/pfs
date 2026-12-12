@@ -159,6 +159,22 @@ test("Back returns from a screen to the start screen", async ({ page }) => {
 	await expect(page.locator("#scan")).toBeHidden();
 });
 
+test("Back after a receive does not join the room again", async ({ page }) => {
+	const id = await create(64);
+	await page.goto("/");
+	await page.locator("#entry-text").fill(id);
+	await page.keyboard.press("Enter");
+	await expect(page.locator("#connect-code")).toHaveText(group(id));
+	await page.getByRole("button", { name: "Cancel" }).click();
+	await expect(page.locator("#home")).toBeVisible();
+	await page.goBack();
+	await expect(page.locator("#home")).toBeVisible();
+	await expect(page.locator("#connect")).toBeHidden();
+	await page.goForward();
+	await expect(page.locator("#home")).toBeVisible();
+	await expect(page.locator("#connect")).toBeHidden();
+});
+
 test("a broken link shows the error on the start screen", async ({ page }) => {
 	await page.goto("/#ABC");
 	await expect(page.locator("#home")).toBeVisible();
