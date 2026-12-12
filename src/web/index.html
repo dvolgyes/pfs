@@ -27,6 +27,9 @@
 		<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M5 21h14"/></svg>
 		<span>Install app</span>
 	</button>
+	<button id="help" type="button" aria-label="How it works" aria-haspopup="dialog" aria-controls="help-dialog">
+		<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.2 9a3 3 0 0 1 5.8 1c0 2-3 2.5-3 4.5M12 18h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0"/></svg>
+	</button>
 	<button id="theme" type="button" aria-label="Switch to light theme">
 		<svg class="icon sun" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0"/></svg>
 		<svg class="icon moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z"/></svg>
@@ -34,6 +37,23 @@
 	<button id="cancel" type="button" hidden>Cancel</button>
 </header>
 <p class="hint" id="install-hint" hidden>To install, open the browser's Share menu, then choose Add to Home Screen.</p>
+<dialog id="help-dialog" aria-labelledby="help-title">
+	<div class="sheet">
+		<form method="dialog" class="top">
+			<h2 id="help-title">How it works</h2>
+			<button type="submit" aria-label="Close the help"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+		</form>
+		<p>Choose a file, and the page makes a transfer key. Give the key, the link or the QR code to one receiver.</p>
+		<p>Public relays only help the two devices find each other. The file goes directly from device to device, encrypted by WebRTC. Some networks block a direct connection, and then the devices cannot connect.</p>
+		<p>At the end, the receiver compares a hash of the file with the hash from the sender.</p>
+		<p>One key serves one transfer to one receiver. After the transfer, both devices close the connection, and another copy needs a new link. Anyone who has the key can receive the file, so give it only to the receiver.</p>
+		<p>There is no group share. To share a file with many people, or for a long time, use a cloud drive such as Google Drive.</p>
+		<p>Why this page exists: <a href="https://xkcd.com/949/" target="_blank" rel="noopener noreferrer">xkcd 949, File Transfer</a>.</p>
+		<h3>Licences</h3>
+		<div class="licenses" id="licenses"><p>Loading the licence list.</p></div>
+		<form method="dialog" class="action"><button class="primary" type="submit">Close</button></form>
+	</div>
+</dialog>
 
 <main>
 	<section id="home" class="home">

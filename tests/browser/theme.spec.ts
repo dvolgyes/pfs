@@ -126,7 +126,7 @@ test("without a saved theme the browser bar follows the system theme", async ({
 	await expect.poll(() => bar(page)).toEqual([paper]);
 });
 
-/** The WCAG contrast ratio of each control's text (buttons and disclosure summaries) against its background. */
+/** The WCAG contrast ratio of each control's text (buttons, disclosure summaries and links) against its background. */
 const contrasts = (page: Page) =>
 	page.evaluate(() => {
 		type Rgb = readonly [number, number, number];
@@ -148,29 +148,33 @@ const contrasts = (page: Page) =>
 		};
 		const luminance = ([r, g, b]: Rgb) =>
 			0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
-		return [...document.querySelectorAll("button, summary")].map((button) => {
-			const layers: Rgba[] = [];
-			for (
-				let node: Element | null = button;
-				node !== null && layers.at(-1)?.[3] !== 1;
-				node = node.parentElement
-			) {
-				const layer = parse(getComputedStyle(node).backgroundColor);
-				if (layer[3] > 0) layers.push(layer);
-			}
-			const back = layers.reduceRight<Rgb>(
-				(base, top) => over(top, base),
-				[255, 255, 255],
-			);
-			const text = luminance(over(parse(getComputedStyle(button).color), back));
-			const ground = luminance(back);
-			const ratio =
-				(Math.max(text, ground) + 0.05) / (Math.min(text, ground) + 0.05);
-			return {
-				button: button.id || button.textContent?.trim() || button.outerHTML,
-				ratio: Math.round(ratio * 100) / 100,
-			};
-		});
+		return [...document.querySelectorAll("button, summary, a")].map(
+			(button) => {
+				const layers: Rgba[] = [];
+				for (
+					let node: Element | null = button;
+					node !== null && layers.at(-1)?.[3] !== 1;
+					node = node.parentElement
+				) {
+					const layer = parse(getComputedStyle(node).backgroundColor);
+					if (layer[3] > 0) layers.push(layer);
+				}
+				const back = layers.reduceRight<Rgb>(
+					(base, top) => over(top, base),
+					[255, 255, 255],
+				);
+				const text = luminance(
+					over(parse(getComputedStyle(button).color), back),
+				);
+				const ground = luminance(back);
+				const ratio =
+					(Math.max(text, ground) + 0.05) / (Math.min(text, ground) + 0.05);
+				return {
+					button: button.id || button.textContent?.trim() || button.outerHTML,
+					ratio: Math.round(ratio * 100) / 100,
+				};
+			},
+		);
 	});
 
 for (const scheme of ["light", "dark"] as const)
@@ -179,7 +183,9 @@ for (const scheme of ["light", "dark"] as const)
 	}) => {
 		await page.emulateMedia({ colorScheme: scheme });
 		await page.goto("/");
+		await page.getByRole("button", { name: "How it works" }).click();
+		await expect(page.locator("#licenses a").first()).toBeVisible();
 		const all = await contrasts(page);
-		expect(all.length).toBeGreaterThan(5);
+		expect(all.length).toBeGreaterThan(40);
 		expect(all.filter(({ ratio }) => ratio < 4.5)).toEqual([]);
 	});
