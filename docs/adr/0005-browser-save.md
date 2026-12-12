@@ -15,7 +15,8 @@ The page is static on GitHub Pages under the shared origin `dvolgyes.github.io`.
 - Where `showSaveFilePicker` exists, the Accept click opens it before any `await`, because the dialog needs a user activation.
   The bytes go to the chosen file through `createWritable`; a failed transfer aborts the writable.
 - Elsewhere the page writes a copy into the origin-private file system (OPFS), in `incoming/<random id>/copy`.
-  After the transfer, a Save button downloads the copy through an object URL.
+  After the transfer, the page starts the download of the copy through an object URL by itself, because the Accept click is the consent (owner decision, 2026-12-12).
+  A Save button stays for a download that the browser blocked.
   The page deletes the copy when the user leaves the receive screen.
 - Each copy folder is held by the Web Lock `peer-file-send/incoming/<id>`.
   At start the page deletes every copy folder whose lock is free, so copies of a closed or crashed tab do not stay, and copies of other open tabs are kept.

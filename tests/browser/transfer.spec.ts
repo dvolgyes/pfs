@@ -140,7 +140,7 @@ test.describe("the page receives from the CLI", () => {
 		expect(await incoming(page)).toEqual([]);
 	});
 
-	test("through a download from the page storage, which it deletes on leaving", async ({
+	test("through a download from the page storage that starts by itself, and again on Save, and deletes the copy on leaving", async ({
 		page,
 		hub,
 		dir,
@@ -149,6 +149,7 @@ test.describe("the page receives from the CLI", () => {
 		const file = join(dir, "cli.bin");
 		await writeFile(file, data);
 		const send = await sender(file, hub);
+		const first = page.waitForEvent("download", { timeout: 90_000 });
 		try {
 			await page.addInitScript(undialog);
 			await enter(page, send.code);
@@ -166,10 +167,15 @@ test.describe("the page receives from the CLI", () => {
 			send.run.child.kill("SIGKILL");
 			await test.info().attach("sender", { body: send.run.err.join("") });
 		}
+		const auto = await first;
+		expect(auto.suggestedFilename()).toBe("cli.bin");
+		expect(digest(await readFile((await auto.path()) ?? ""))).toBe(
+			digest(data),
+		);
 		expect(await incoming(page)).toHaveLength(1);
-		const download = page.waitForEvent("download");
+		const again = page.waitForEvent("download");
 		await page.getByRole("button", { name: "Save the file" }).click();
-		const saved = await download;
+		const saved = await again;
 		expect(saved.suggestedFilename()).toBe("cli.bin");
 		expect(digest(await readFile((await saved.path()) ?? ""))).toBe(
 			digest(data),

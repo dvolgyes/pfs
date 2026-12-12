@@ -160,6 +160,15 @@ function start(): void {
 		});
 	}
 
+	/** Downloads the received copy; the Accept click is the consent, so the page also calls it when the copy is ready. */
+	function download(): void {
+		if (url === undefined) return;
+		const anchor = document.createElement("a");
+		anchor.href = url;
+		anchor.download = wanted;
+		anchor.click();
+	}
+
 	/** Ends the current receive; the copy in the page storage goes once the transfer has stopped. */
 	function leave(): void {
 		fetches++;
@@ -294,8 +303,9 @@ function start(): void {
 			url = URL.createObjectURL(copy);
 			wanted = outcome.saved;
 			save.hidden = false;
+			download();
 			shown.settle(
-				"Received. Save the file to keep it: the page deletes its copy when you leave this screen.",
+				"Received, and the download has started. If the browser blocked it, save the file: the page deletes its copy when you leave this screen.",
 			);
 		});
 	}
@@ -594,13 +604,7 @@ function start(): void {
 		);
 	});
 	refuse.addEventListener("click", () => answer?.(false));
-	save.addEventListener("click", () => {
-		if (url === undefined) return;
-		const anchor = document.createElement("a");
-		anchor.href = url;
-		anchor.download = wanted;
-		anchor.click();
-	});
+	save.addEventListener("click", download);
 	void sweep().then((fault) => {
 		if (fault) console.warn(fault.error);
 	});

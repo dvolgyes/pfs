@@ -26,7 +26,7 @@ test.beforeEach(async ({ page, browserName }) => {
 	if (browserName === "chromium") await page.addInitScript(deny);
 });
 
-test("a window that denies the page storage receives into memory and offers the download", async ({
+test("a window that denies the page storage receives into memory and starts the download", async ({
 	page,
 	hub,
 	dir,
@@ -35,6 +35,7 @@ test("a window that denies the page storage receives into memory and offers the 
 	const file = join(dir, "cli.bin");
 	await writeFile(file, data);
 	const send = await sender(file, hub);
+	const download = page.waitForEvent("download", { timeout: 90_000 });
 	try {
 		await enter(page, send.code);
 		expect(
@@ -54,8 +55,6 @@ test("a window that denies the page storage receives into memory and offers the 
 		send.run.child.kill("SIGKILL");
 		await test.info().attach("sender", { body: send.run.err.join("") });
 	}
-	const download = page.waitForEvent("download");
-	await page.getByRole("button", { name: "Save the file" }).click();
 	const saved = await download;
 	expect(saved.suggestedFilename()).toBe("cli.bin");
 	expect(digest(await readFile((await saved.path()) ?? ""))).toBe(digest(data));
