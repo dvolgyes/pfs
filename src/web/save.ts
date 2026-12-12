@@ -172,13 +172,14 @@ export const shelf = { advised: 512_000_000, limit: 2_000_000_000 } as const;
 
 /**
  * Where the page keeps a received file when it has no save dialog: the origin-private file system; else the page
- * database, as in a private Firefox window; else memory, as when the user blocks site data.
+ * database, as in a private Firefox window; else memory, as when the user blocks site data or in a private Safari
+ * window, whose database refuses files.
  */
 export type Place = "files" | "database" | "memory";
 
 const probe = "peer-file-send/probe";
 
-/** Finds the place for a received file by asking the browser for each one in turn. */
+/** Finds the place for a received file by asking the browser for each one in turn; the database must store a Blob. */
 export async function where(): Promise<Place> {
 	const files = await navigator.storage.getDirectory().then(
 		() => true,
@@ -187,9 +188,15 @@ export async function where(): Promise<Place> {
 	if (files) return "files";
 	const database = await open(probe).then(
 		async (db) => {
+			const writing = db.transaction(parts, "readwrite");
+			writing.objectStore(parts).put(new Blob([new Uint8Array(1)]), 0);
+			const stored = await finished(writing).then(
+				() => true,
+				() => false,
+			);
 			db.close();
 			await request(indexedDB.deleteDatabase(probe)).catch(() => undefined);
-			return true;
+			return stored;
 		},
 		() => false,
 	);

@@ -15,6 +15,32 @@ test.beforeEach(async ({ page }) => {
 	await page.goto("/");
 });
 
+test("a browser whose database refuses files, as a Safari private window does, gets the memory place", async ({
+	page,
+}) => {
+	const place = await page.evaluate(async () => {
+		Object.defineProperty(StorageManager.prototype, "getDirectory", {
+			value: async () => {
+				throw new DOMException("Unknown error", "UnknownError");
+			},
+		});
+		const put = IDBObjectStore.prototype.put;
+		IDBObjectStore.prototype.put = function (
+			this: IDBObjectStore,
+			value: unknown,
+			key?: IDBValidKey,
+		) {
+			const asked = put.call(this, value, key);
+			if (value instanceof Blob) this.transaction.abort();
+			return asked;
+		};
+		const path = "/src/web/save.js";
+		const { where } = await import(path);
+		return where();
+	});
+	expect(place).toBe("memory");
+});
+
 test("the database copy keeps the bytes across parts, cuts them on a resume, and pads them as a file does", async ({
 	page,
 }) => {

@@ -160,3 +160,15 @@ Consequences: the memory need moves from the download to the write and is about 
 A resume that cuts inside a stored part reads up to one part into memory.
 The limit of 8 comes from one Firefox version and can change; a later version with a lower limit brings the growth back but does not break the transfer.
 The warning and the limits stay.
+
+## Amendment: the database probe stores a Blob (2026-12-12)
+
+Context: in a temporary context of the Playwright WebKit build (WebKit 27.2, build 2405), as in a private Safari window, `getDirectory` fails with `UnknownError`.
+IndexedDB opens there and stores bytes, but every transaction that puts a Blob, even an empty one, aborts with "Error preparing Blob/File data to be stored in object store".
+The probe only opened a database, so the page chose the page database, and every receive failed at its first part.
+
+Decision: the probe stores a 1-byte Blob and chooses the page database only when that transaction completes; otherwise the page keeps the file in memory, with the 256 MiB limit.
+
+Consequences: in the WebKit build, a temporary context receives into memory and starts the download, and it refuses a file over 256 MiB before it asks.
+For a 250 MiB file in memory, the peak growth of all browser processes was 1107 MB in WebKit, 609 MB in a private Firefox window and 527 MB in Chromium Incognito, so a private Safari window needs about four times the file size.
+Real Safari, on macOS or iOS, was not tested.
