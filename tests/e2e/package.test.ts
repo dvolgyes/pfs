@@ -66,7 +66,13 @@ test("the npm package pins every dependency, direct and indirect", async (t) => 
 	const manifest = (await read("package.json")) as {
 		version: string;
 		dependencies: Record<string, string>;
+		publishConfig?: { access?: string };
 	};
+	assert.equal(
+		manifest.publishConfig?.access,
+		"public",
+		"npm makes provenance for a new package only with access public",
+	);
 	const loose = Object.entries(manifest.dependencies).filter(
 		([, range]) => !/^\d+\.\d+\.\d+$/.test(range),
 	);
