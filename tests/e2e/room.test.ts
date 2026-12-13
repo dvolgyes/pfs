@@ -4,7 +4,12 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { backends } from "../../src/cli/backend.ts";
 import { create } from "../../src/core/id.ts";
 import { kinds, type Relays } from "../../src/p2p/config.ts";
-import { join, type Room } from "../../src/p2p/room.ts";
+import {
+	createIdentity,
+	type Identity,
+	join,
+	type Room,
+} from "../../src/p2p/room.ts";
 import { RelayHub } from "../relay-hub/hub.ts";
 
 const wait = 20_000;
@@ -17,6 +22,7 @@ interface Note {
 interface Member {
 	readonly room: Room<Note>;
 	readonly joined: Set<string>;
+	readonly users: Map<string, string>;
 	readonly messages: { from: string; data: unknown }[];
 	readonly problems: string[];
 }
@@ -36,8 +42,10 @@ async function member(
 	id: string,
 	app: string,
 	relays: Relays,
+	identity?: Identity,
 ): Promise<Member> {
 	const joined = new Set<string>();
+	const users = new Map<string, string>();
 	const messages: Member["messages"] = [];
 	const problems: string[] = [];
 	const room = await join<Note>({
@@ -47,15 +55,19 @@ async function member(
 		stun: [],
 		polyfill,
 		limit: 8192,
+		...(identity ? { identity } : {}),
 		events: {
-			join: (peer) => joined.add(peer),
+			join: (peer, user) => {
+				joined.add(peer);
+				users.set(peer, user);
+			},
 			leave: (peer) => joined.delete(peer),
 			message: (from, data) => messages.push({ from, data }),
 			problem: (text) => problems.push(text),
 		},
 	});
 	t.after(() => room.leave());
-	return { room, joined, messages, problems };
+	return { room, joined, users, messages, problems };
 }
 
 async function until(check: () => boolean, ms = wait): Promise<void> {
@@ -129,4 +141,17 @@ test("rooms join over each relay kind alone", async (t) => {
 		await member(t, id, "test/app", only);
 		await until(() => one.joined.size === 1);
 	}
+});
+
+test("a member with an identity is known to the others by its verified user ID", async (t) => {
+	const relays = await start(t);
+	const id = await create(64);
+	const identity = await createIdentity();
+	const one = await member(t, id, "test/app", relays, identity);
+	const two = await member(t, id, "test/app", relays);
+	await until(() => one.joined.size === 1 && two.joined.size === 1);
+	assert.deepEqual([...two.users.values()], [identity.userId]);
+	const [other] = one.users.values();
+	assert.match(other ?? "", /^[0-9A-Za-z]{22}$/);
+	assert.notEqual(other, identity.userId);
 });

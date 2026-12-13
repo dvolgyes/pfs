@@ -58,6 +58,15 @@ async function toText(bytes: Uint8Array): Promise<string> {
 	return text;
 }
 
+/** The canonical ID of 8 or 16 bytes that the caller derived, with its check bits. */
+export async function fromBytes(bytes: Uint8Array): Promise<string> {
+	if (!sizes.some((bits) => bits === bytes.length * 8))
+		throw new RangeError(
+			`an ID has ${sizes.join(" or ")} bits, not ${bytes.length * 8}`,
+		);
+	return toText(bytes);
+}
+
 /** The size of a canonical ID, from its length. */
 export function bitsOf(id: string): Bits | undefined {
 	return sizes.find((bits) => lengths[bits] === id.length);

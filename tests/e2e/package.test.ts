@@ -102,7 +102,7 @@ test("the npm package pins every dependency, direct and indirect", async (t) => 
 	);
 });
 
-test("the npm package exports its core and p2p modules with types, and nothing else", async (t) => {
+test("the npm package exports its core and p2p modules and the WebRTC backends with types, and nothing else", async (t) => {
 	const dir = await mkdtemp(join(tmpdir(), "pfs-exports-"));
 	t.after(() => rm(dir, { recursive: true, force: true }));
 	const { stdout } = await run(
@@ -116,7 +116,13 @@ test("the npm package exports its core and p2p modules with types, and nothing e
 	}[];
 	assert.ok(packed);
 	const paths = packed.files.map((file) => file.path);
-	for (const module of ["core/id", "core/transfer", "p2p/room", "p2p/wire"]) {
+	for (const module of [
+		"core/id",
+		"core/transfer",
+		"p2p/room",
+		"p2p/wire",
+		"cli/backend",
+	]) {
 		assert.ok(paths.includes(`dist/src/${module}.js`), module);
 		assert.ok(paths.includes(`dist/src/${module}.d.ts`), module);
 	}
@@ -134,10 +140,16 @@ test("the npm package exports its core and p2p modules with types, and nothing e
 		);
 	const room = probe("peer-file-send/p2p/room.js");
 	assert.equal(room.status, 0, room.stderr);
-	assert.equal(room.stdout.trim(), "join");
+	assert.equal(
+		room.stdout.trim(),
+		"createIdentity exportIdentity importIdentity join",
+	);
 	const id = probe("peer-file-send/core/id.js");
 	assert.equal(id.status, 0, id.stderr);
 	assert.match(id.stdout, /\bappId\b.*\broomName\b/);
+	const backend = probe("peer-file-send/cli/backend.js");
+	assert.equal(backend.status, 0, backend.stderr);
+	assert.equal(backend.stdout.trim(), "backend backends");
 	const cli = probe("peer-file-send/cli/main.js");
 	assert.notEqual(cli.status, 0);
 	assert.match(cli.stderr, /ERR_PACKAGE_PATH_NOT_EXPORTED/);

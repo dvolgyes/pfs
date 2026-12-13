@@ -1,9 +1,22 @@
-import type { MessageAction, Room as Trystero } from "@trystero-p2p/core";
+import type {
+	MessageAction,
+	Room as Trystero,
+	UserIdentity,
+} from "@trystero-p2p/core";
 import type { Attempt } from "../core/diagnosis.ts";
 import { roomName } from "../core/id.ts";
 import { type Relays, rtcConfig } from "./config.ts";
 import { strategy } from "./signaling.ts";
 import { watched } from "./watch.ts";
+
+export {
+	createUserIdentity as createIdentity,
+	exportUserIdentity as exportIdentity,
+	importUserIdentity as importIdentity,
+} from "@trystero-p2p/core";
+
+/** A Trystero user key pair; its `userId` is a digest of the public key. */
+export type Identity = UserIdentity;
 
 /** A peer in the room, with its own connection and its own control messages. */
 export interface Link<M> {
@@ -13,8 +26,11 @@ export interface Link<M> {
 }
 
 export interface Events {
-	/** A peer joined the room; its connection is ready for data channels. */
-	readonly join: (id: string) => void;
+	/**
+	 * A peer joined the room; its connection is ready for data channels. `user` is its Trystero user ID, which the
+	 * identity handshake verified against the connection.
+	 */
+	readonly join: (id: string, user: string) => void;
 	/** A peer left the room, or the room was joined again without it. */
 	readonly leave: (id: string) => void;
 	/** A control message, not yet validated: the caller reads it with its own validator. */
@@ -35,6 +51,8 @@ export interface Options {
 	readonly watch?: (attempt: Attempt) => void;
 	/** The largest control message that a peer may send, in bytes. */
 	readonly limit: number;
+	/** The user key of this member; without it, Trystero makes a new one for each join. */
+	readonly identity?: Identity;
 	readonly events: Events;
 }
 
@@ -77,7 +95,7 @@ export async function join<M>(options: Options): Promise<Room<M>> {
 		relays: options.relays,
 		rtcConfig: rtcConfig(options.stun),
 		...(rtc ? { rtcPolyfill: rtc } : {}),
-		identity: "none",
+		identity: options.identity ?? "none",
 		maxReceiveBytes: options.limit,
 		relayConfig: { warnOnRelayFailure: false },
 	} as const;
@@ -114,10 +132,10 @@ export async function join<M>(options: Options): Promise<Room<M>> {
 		const action = room.makeAction<M>("ctl" as never);
 		const joined = { room, action };
 		const live = () => current === joined && moving === undefined;
-		room.onPeerJoin(({ peerId }) => {
+		room.onPeerJoin(({ peerId, userId }) => {
 			if (!live()) return;
 			known.add(peerId);
-			events.join(peerId);
+			events.join(peerId, userId);
 		});
 		room.onPeerLeave(({ peerId }) => {
 			if (!live()) return;

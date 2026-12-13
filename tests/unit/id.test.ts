@@ -4,6 +4,7 @@ import { test } from "node:test";
 import {
 	bitsOf,
 	create,
+	fromBytes,
 	fromLink,
 	fromPhrase,
 	group,
@@ -59,6 +60,17 @@ test("the check bits follow ADR 0002 for every size", async () => {
 		const id = encode(Uint8Array.from({ length: bits / 8 }, (_, i) => i * 37));
 		assert.deepEqual(await parse(id), { ok: true, id });
 	}
+});
+
+test("the bytes of a derived ID give its canonical form, and only the selected sizes do", async () => {
+	for (const bits of sizes) {
+		const bytes = Uint8Array.from({ length: bits / 8 }, (_, i) => 255 - i);
+		const id = await fromBytes(bytes);
+		assert.equal(id, encode(bytes));
+		assert.deepEqual(await parse(id), { ok: true, id });
+	}
+	for (const length of [0, 4, 12, 32])
+		await assert.rejects(fromBytes(new Uint8Array(length)), RangeError);
 });
 
 test("the reader accepts groups, lower case, white space and look-alike letters", async () => {

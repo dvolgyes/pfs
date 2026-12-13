@@ -28,6 +28,10 @@
 			"types": "./dist/src/p2p/*.d.ts",
 			"default": "./dist/src/p2p/*.js"
 		},
+		"./cli/backend.js": {
+			"types": "./dist/src/cli/backend.d.ts",
+			"default": "./dist/src/cli/backend.js"
+		},
 		"./package.json": "./package.json"
 	},
 	"files": [
