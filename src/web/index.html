@@ -86,7 +86,11 @@
 	</section>
 
 	<section id="send" class="flow" data-stage="waiting" hidden>
-		<div class="heading"><span class="dot"></span><h1 id="send-title" tabindex="-1">Waiting for receiver</h1></div>
+		<div class="heading"><span class="dot"></span><h1 id="send-title" tabindex="-1">Waiting for receiver</h1><button class="probe" id="send-probe" type="button" aria-label="Connection details" aria-expanded="false" aria-controls="send-debug"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 9h8v6a4 4 0 0 1-8 0zM9 9V7a3 3 0 0 1 6 0v2M12 12v6M4 13h4m8 0h4M5 8l3 2m11-2-3 2M5 19l3-2m11 2-3-2"/></svg></button></div>
+		<div class="debug" id="send-debug" hidden>
+			<p id="send-verdict"></p>
+			<dl id="send-facts"></dl>
+		</div>
 		<div class="journey">
 			<div class="ticket" id="ticket">
 				<div class="stub">
@@ -156,7 +160,11 @@
 	</section>
 
 	<section id="connect" class="flow" data-stage="looking" hidden>
-		<div class="heading"><span class="dot"></span><h1 id="connect-title" tabindex="-1">Looking for the sender</h1></div>
+		<div class="heading"><span class="dot"></span><h1 id="connect-title" tabindex="-1">Looking for the sender</h1><button class="probe" id="connect-probe" type="button" aria-label="Connection details" aria-expanded="false" aria-controls="connect-debug"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 9h8v6a4 4 0 0 1-8 0zM9 9V7a3 3 0 0 1 6 0v2M12 12v6M4 13h4m8 0h4M5 8l3 2m11-2-3 2M5 19l3-2m11 2-3-2"/></svg></button></div>
+		<div class="debug" id="connect-debug" hidden>
+			<p id="connect-verdict"></p>
+			<dl id="connect-facts"></dl>
+		</div>
 		<div class="journey">
 			<div class="ticket" id="room">
 				<div class="details">

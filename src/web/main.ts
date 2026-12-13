@@ -22,6 +22,7 @@ import { defaults, stun } from "../p2p/config.ts";
 import { type Fetch, fetch, type Shown as Offer } from "../p2p/receiver.ts";
 import { type Serve, serve } from "../p2p/sender.ts";
 import { Awake, screenLock } from "./awake.ts";
+import { details } from "./debug.ts";
 import { offered } from "./files.ts";
 import { help } from "./help.ts";
 import { installable } from "./install.ts";
@@ -105,6 +106,14 @@ function start(): void {
 	const cancel = byId<HTMLButtonElement>("cancel");
 	const toast = byId("toast");
 	const note = byId<HTMLInputElement>("message");
+	const probe = (flow: Flow) =>
+		details({
+			button: byId(`${flow}-probe`),
+			panel: byId(`${flow}-debug`),
+			verdict: byId(`${flow}-verdict`),
+			list: byId(`${flow}-facts`),
+		});
+	const probes = { send: probe("send"), connect: probe("connect") };
 	note.maxLength = limits.message;
 	const sending: Shown = {
 		status: byId("send-status"),
@@ -203,7 +212,7 @@ function start(): void {
 		}
 		void awake.need("send", true);
 		void serve({
-			join: { id, relays: defaults, stun },
+			join: { id, relays: defaults, stun, watch: probes.send.begin() },
 			file: offered(file, named.name),
 			message: () => note.value.trim() || undefined,
 			report: {
@@ -308,7 +317,7 @@ function start(): void {
 		const shown = report(receiving);
 		void awake.need("receive", true);
 		void fetch({
-			join: { id, relays: defaults, stun },
+			join: { id, relays: defaults, stun, watch: probes.connect.begin() },
 			report: shown,
 			async decide(offer) {
 				present(offer);

@@ -164,6 +164,7 @@ header {
 #source,
 #help,
 #theme,
+.probe,
 .square {
 	flex: none;
 	width: 44px;
@@ -389,6 +390,50 @@ p {
 
 .heading {
 	margin: 0 0 26px;
+}
+
+.probe {
+	margin-left: auto;
+	color: var(--muted);
+}
+
+.probe[aria-expanded="true"] {
+	color: var(--text);
+	box-shadow: inset 0 0 0 2px var(--edge);
+}
+
+.debug {
+	margin: -10px 0 24px;
+	padding: 16px 18px;
+	border: 1px solid var(--edge);
+	border-radius: 18px;
+	font-size: 14px;
+	overflow-wrap: anywhere;
+}
+
+.debug p {
+	margin: 0;
+	color: var(--text);
+	font-weight: 700;
+}
+
+.debug dl {
+	display: grid;
+	grid-template-columns: max-content 1fr;
+	gap: 4px 14px;
+	margin: 10px 0 0;
+}
+
+.debug dl:empty {
+	display: none;
+}
+
+.debug dt {
+	color: var(--muted);
+}
+
+.debug dd {
+	margin: 0;
 }
 
 .dot {
