@@ -75,6 +75,33 @@ test("the help button explains the page, links to the motivation and lists every
 	}
 });
 
+test("the header links to the source on GitHub, and the help sends command-line users there", async ({
+	page,
+}) => {
+	await page.goto("/");
+	const source = page
+		.locator("header")
+		.getByRole("link", { name: "Source code on GitHub" });
+	await expect(source).toBeVisible();
+	await expect(source).toHaveAttribute(
+		"href",
+		"https://github.com/dvolgyes/pfs/tree/main",
+	);
+	await expect(source).toHaveAttribute("target", "_blank");
+	await expect(source).toHaveAttribute("rel", "noopener noreferrer");
+
+	await page.getByRole("button", { name: "How it works" }).click();
+	const help = page.getByRole("dialog", { name: "How it works" });
+	await expect(help).toContainText("command-line tool");
+	const usage = help.getByRole("link", { name: "on GitHub" });
+	await expect(usage).toHaveAttribute(
+		"href",
+		"https://github.com/dvolgyes/pfs/tree/main#command-line",
+	);
+	await expect(usage).toHaveAttribute("target", "_blank");
+	await expect(usage).toHaveAttribute("rel", "noopener noreferrer");
+});
+
 test("a licence list in another format shows an error and no entries", async ({
 	page,
 }) => {

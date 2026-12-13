@@ -53,13 +53,13 @@ function show(page: Page, view: string, stage: string) {
 	);
 }
 
-/** The page's horizontal overflow, and the visible buttons that reach out of the viewport. */
+/** The page's horizontal overflow, and the visible buttons and links that reach out of the viewport. */
 function faults(page: Page) {
 	return page.evaluate(() => ({
 		overflow:
 			document.documentElement.scrollWidth -
 			document.documentElement.clientWidth,
-		outside: [...document.querySelectorAll("button")]
+		outside: [...document.querySelectorAll("button, a")]
 			.filter((button) => button.checkVisibility())
 			.filter((button) => {
 				const box = button.getBoundingClientRect();
@@ -82,4 +82,16 @@ for (const width of widths)
 				outside: [],
 			});
 		}
+	});
+
+for (const width of [361, 375, 390, 414])
+	test(`the brand name stays on one line at ${width} px`, async ({ page }) => {
+		await page.setViewportSize({ width, height: 800 });
+		await page.goto("/");
+		const lines = await page.locator(".brand").evaluate((brand) => {
+			const range = document.createRange();
+			range.selectNodeContents(brand.lastChild as Node);
+			return new Set([...range.getClientRects()].map((box) => box.top)).size;
+		});
+		expect(lines).toBe(1);
 	});

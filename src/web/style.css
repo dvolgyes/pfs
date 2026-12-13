@@ -161,6 +161,7 @@ header {
 	width: 43px;
 }
 
+#source,
 #help,
 #theme,
 .square {
@@ -169,6 +170,21 @@ header {
 	height: 44px;
 	border-radius: 14px;
 	background: var(--panel);
+}
+
+#source {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	color: var(--text);
+}
+
+#source:hover {
+	filter: brightness(0.94);
+}
+
+#source svg {
+	fill: currentcolor;
 }
 
 #theme {
@@ -1105,7 +1121,7 @@ blockquote {
 	}
 }
 
-@media (max-width: 360px) {
+@media (max-width: 400px) {
 	header {
 		gap: 6px;
 	}
