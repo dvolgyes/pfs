@@ -13,6 +13,7 @@ send and receive also take:
   --backend webrtc-node|werift   the WebRTC library (default webrtc-node)
   --relay KIND=URL               a signaling relay, KIND tracker, nostr or mqtt; repeat it; replaces the defaults
   --stun URLS|none               the STUN servers
+  --debug                        explain on stderr how the connection goes, or why it fails
 `;
 
 const commands = { send, receive, license } as const;

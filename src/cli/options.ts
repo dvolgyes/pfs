@@ -3,6 +3,7 @@ import {
 	type ParseArgsOptionsConfig,
 	parseArgs,
 } from "node:util";
+import { type Attempt, explain, facts, follow } from "../core/diagnosis.ts";
 import { parseRelays, parseStun } from "../p2p/config.ts";
 import type { Options } from "../p2p/session.ts";
 import { backend, backends } from "./backend.ts";
@@ -18,11 +19,12 @@ export function misused(value: unknown): value is Misuse {
 	return typeof (value as Misuse | undefined)?.misuse === "string";
 }
 
-/** The options that every command accepts: the WebRTC library and the signaling and STUN servers. */
+/** The options that every command accepts: the WebRTC library, the signaling and STUN servers, and the diagnosis. */
 export const shared = {
 	backend: { type: "string", default: "webrtc-node" },
 	relay: { type: "string", multiple: true, default: [] as string[] },
 	stun: { type: "string" },
+	debug: { type: "boolean", default: false },
 } satisfies ParseArgsOptionsConfig;
 
 /** `parseArgs` that returns a Misuse for an unknown option or a missing value instead of an exception. */
@@ -83,4 +85,18 @@ export async function interruptible(
 	await work.outcome;
 	for (const remove of handlers) remove();
 	return code;
+}
+
+/** A session watch for `--debug`: writes the explanation and the facts of the shown attempt when they change. */
+export function debugging(
+	write: (text: string) => void,
+): (attempt: Attempt) => void {
+	let last = "";
+	return follow((attempt) => {
+		const known = facts(attempt).map(([label, value]) => `${label}: ${value}`);
+		const text = `Connection: ${explain(attempt)}\n  ${known.join("; ")}`;
+		if (text === last) return;
+		last = text;
+		write(text);
+	});
 }

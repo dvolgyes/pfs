@@ -33,6 +33,11 @@ npx peer-file-send receive KEY-OR-LINK  # asks you to accept, then saves the fil
 npx peer-file-send license              # lists the licences of all dependencies
 ```
 
+When two devices cannot connect, add `--debug` to `send` or `receive`.
+The tool then explains on stderr how the connection goes, or why it fails.
+It shows the kinds of addresses that each side found, but not the addresses.
+With the default `webrtc-node` backend it cannot tell the network path; `--backend werift` can.
+
 ## Limits
 
 - The two devices and the relays see each other's IP addresses.

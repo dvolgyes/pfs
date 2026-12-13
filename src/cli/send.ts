@@ -8,6 +8,7 @@ import { serve } from "../p2p/sender.ts";
 import { failed } from "./fault.ts";
 import { native } from "./hash.ts";
 import {
+	debugging,
 	interruptible,
 	type Misuse,
 	misused,
@@ -95,7 +96,11 @@ export async function send(args: string[]): Promise<number | Misuse> {
 	const stderr = report(process.stderr);
 	stderr.status("Waiting for the receiver.");
 	const serving = await serve({
-		join: { ...join, id: made.id },
+		join: {
+			...join,
+			id: made.id,
+			...(values.debug ? { watch: debugging(stderr.problem) } : {}),
+		},
 		file: { ...file, name: named.name },
 		hash: native,
 		...(message === undefined ? {} : { message: () => message }),

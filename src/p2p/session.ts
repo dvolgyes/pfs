@@ -1,4 +1,5 @@
 import type { MessageAction, Room } from "@trystero-p2p/core";
+import type { Attempt } from "../core/diagnosis.ts";
 import { appId, roomName } from "../core/id.ts";
 import {
 	type Control,
@@ -9,6 +10,7 @@ import {
 } from "../core/protocol.ts";
 import { type Relays, rtcConfig } from "./config.ts";
 import { strategy } from "./signaling.ts";
+import { watched } from "./watch.ts";
 
 export interface Peer {
 	readonly id: string;
@@ -37,6 +39,8 @@ export interface Options {
 	readonly relays: Relays;
 	readonly stun: readonly string[];
 	readonly polyfill?: typeof RTCPeerConnection;
+	/** Called when a connection attempt that the other device answered changes; see `watched`. */
+	readonly watch?: (attempt: Attempt) => void;
 	readonly handlers: Handlers;
 }
 
@@ -70,12 +74,15 @@ interface Joined {
  */
 export async function open(options: Options): Promise<Session> {
 	const { role, handlers } = options;
+	const rtc = options.watch
+		? watched(options.polyfill ?? RTCPeerConnection, options.watch)
+		: options.polyfill;
 	const config = {
 		appId,
 		password: options.id,
 		relays: options.relays,
 		rtcConfig: rtcConfig(options.stun),
-		...(options.polyfill ? { rtcPolyfill: options.polyfill } : {}),
+		...(rtc ? { rtcPolyfill: rtc } : {}),
 		identity: "none",
 		maxReceiveBytes: limits.control,
 		relayConfig: { warnOnRelayFailure: false },

@@ -5,6 +5,7 @@ import { fetch, type Shown } from "../p2p/receiver.ts";
 import { attempt, failed } from "./fault.ts";
 import { native } from "./hash.ts";
 import {
+	debugging,
 	interruptible,
 	type Misuse,
 	misused,
@@ -80,7 +81,11 @@ export async function receive(args: string[]): Promise<number | Misuse> {
 	const stderr = report(process.stderr);
 	stderr.status("Looking for the sender.");
 	const fetching = await fetch({
-		join: { ...join, id },
+		join: {
+			...join,
+			id,
+			...(values.debug ? { watch: debugging(stderr.problem) } : {}),
+		},
 		report: stderr,
 		async decide(offer) {
 			if (most !== undefined && offer.bytes > most) {

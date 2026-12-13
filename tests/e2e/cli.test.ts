@@ -335,3 +335,38 @@ test("a phrase works as the code and the receiver shows the words it read", {
 	assert.ok(receive.err.join("").includes(send.code), receive.err.join(""));
 	assert.equal(await readFile(join(out, "a.txt"), "utf8"), "hello");
 });
+
+test("--debug writes the connection path to stderr, and without it the CLI writes none", {
+	timeout: limit,
+}, async (t) => {
+	const { dir, net } = await setup(t);
+	const file = join(dir, "a.txt");
+	await writeFile(file, "hello");
+	const out = join(dir, "out");
+	await mkdir(out);
+	const send = await sender(t, [
+		file,
+		...net,
+		"--debug",
+		"--backend",
+		"werift",
+	]);
+	const receive = cli(t, [
+		"receive",
+		send.code,
+		"-o",
+		out,
+		"--yes",
+		"--max-bytes",
+		"5",
+		...net,
+	]);
+	assert.equal(await receive.exit, 0, receive.err.join(""));
+	assert.equal(await send.run.exit, 0, send.run.err.join(""));
+	const said = send.run.err.join("");
+	assert.match(said, /Connection: Connected directly on a private network/);
+	assert.match(said, /This device: local address/);
+	assert.doesNotMatch(said, /\d+\.\d+\.\d+\.\d+|[0-9a-f]{1,4}:[0-9a-f]{1,4}:/);
+	assert.doesNotMatch(receive.err.join(""), /Connection:/);
+	assert.equal(send.run.out.length, 2);
+});
