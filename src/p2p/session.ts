@@ -1,6 +1,5 @@
-import type { MessageAction, Room } from "@trystero-p2p/core";
 import type { Attempt } from "../core/diagnosis.ts";
-import { appId, roomName } from "../core/id.ts";
+import { appId } from "../core/id.ts";
 import {
 	type Control,
 	control,
@@ -8,15 +7,10 @@ import {
 	type Role,
 	version,
 } from "../core/protocol.ts";
-import { type Relays, rtcConfig } from "./config.ts";
-import { strategy } from "./signaling.ts";
-import { watched } from "./watch.ts";
+import type { Relays } from "./config.ts";
+import { join, type Link } from "./room.ts";
 
-export interface Peer {
-	readonly id: string;
-	readonly connection: RTCPeerConnection;
-	readonly send: (message: Control) => Promise<void>;
-}
+export type Peer = Link<Control>;
 
 export interface Handlers {
 	/**
@@ -57,81 +51,23 @@ const other = { sender: "receiver", receiver: "sender" } as const;
 const grace = 3000;
 
 /**
- * A session without a partner leaves and joins the room again after `first` ms, and then after twice the last wait,
- * up to `max` ms. A leave releases the relay sockets, so the new join opens fresh ones: Trystero 0.27 never
- * replaces a half-open tracker or Nostr socket, and replaces an MQTT one only after about 90 s.
- */
-const rejoin = { first: 10_000, max: 60_000 };
-
-interface Joined {
-	readonly room: Room;
-	readonly action: MessageAction<Control>;
-}
-
-/**
  * Joins the room of `id` and holds the pair lock: the sender serves the first receiver whose `hello` is valid and
- * answers `busy` to every other one until the partner leaves.
+ * answers `busy` to every other one until the partner leaves. The room is held while a partner exists.
  */
 export async function open(options: Options): Promise<Session> {
 	const { role, handlers } = options;
-	const rtc = options.watch
-		? watched(options.polyfill ?? RTCPeerConnection, options.watch)
-		: options.polyfill;
-	const config = {
-		appId,
-		password: options.id,
-		relays: options.relays,
-		rtcConfig: rtcConfig(options.stun),
-		...(rtc ? { rtcPolyfill: rtc } : {}),
-		identity: "none",
-		maxReceiveBytes: limits.control,
-		relayConfig: { warnOnRelayFailure: false },
-	} as const;
-	const name = await roomName(options.id);
 	const greeted = new Set<string>();
 	let partner: Peer | undefined;
 	let conflict: ReturnType<typeof setTimeout> | undefined;
 	let refused = false;
-	let timer: ReturnType<typeof setTimeout> | undefined;
-	let wait = rejoin.first;
-	let moving: Promise<void> | undefined;
-	let left = false;
 
-	/** Sends without waiting: a peer that left before the message went out needs no answer. */
-	const post = (message: Control, target: string) => {
-		current.action.send(message, { target }).catch(() => {});
-	};
 	const lock = (id: string): Peer | undefined => {
-		const { room, action } = current;
-		const connection = room.getPeers()[id]?.connection;
-		if (!connection) return undefined;
-		clearTimeout(timer);
-		wait = rejoin.first;
-		partner = {
-			id,
-			connection,
-			send: (message) => action.send(message, { target: id }),
-		};
+		const link = room.link(id);
+		if (!link) return undefined;
+		room.hold();
+		partner = link;
 		handlers.paired(partner);
 		return partner;
-	};
-	const alone = () => {
-		clearTimeout(timer);
-		timer = setTimeout(() => {
-			greeted.clear();
-			moving = current.room
-				.leave()
-				.catch((error: unknown) =>
-					handlers.problem(`Leaving the room failed: ${String(error)}`),
-				)
-				.then(() => {
-					moving = undefined;
-					if (left) return;
-					current = enter();
-					wait = Math.min(rejoin.max, wait * 2);
-					alone();
-				});
-		}, wait);
 	};
 	const busy = () => {
 		if (refused) return;
@@ -158,7 +94,7 @@ export async function open(options: Options): Promise<Session> {
 		}
 		greeted.add(from);
 		if (role === "receiver" || partner?.id === from) return;
-		if (partner) post({ type: "busy" }, from);
+		if (partner) room.post({ type: "busy" }, from);
 		else lock(from);
 	};
 	const receive = (message: Control, from: string) => {
@@ -167,12 +103,12 @@ export async function open(options: Options): Promise<Session> {
 			else {
 				partner = undefined;
 				busy();
-				alone();
+				room.release();
 			}
 		} else if (message.type === "busy") {
 			if (!partner) busy();
 		} else if (role === "receiver" && greeted.has(from)) {
-			if (partner) post({ type: "busy" }, from);
+			if (partner) room.post({ type: "busy" }, from);
 			else {
 				const locked = lock(from);
 				if (locked) handlers.control(locked, message);
@@ -180,44 +116,36 @@ export async function open(options: Options): Promise<Session> {
 		}
 	};
 
-	const enter = (): Joined => {
-		const room = strategy()(config, name);
-		const action = room.makeAction<Control>("ctl");
-		const joined = { room, action };
-		const live = () => current === joined && moving === undefined;
-		room.onPeerJoin(({ peerId }) => {
-			if (live()) post({ type: "hello", version, role }, peerId);
-		});
-		room.onPeerLeave(({ peerId }) => {
-			if (!live()) return;
-			greeted.delete(peerId);
-			if (partner?.id !== peerId) return;
-			const gone = partner;
-			partner = undefined;
-			handlers.lost(gone);
-			alone();
-		});
-		action.onMessage((data, { peerId }) => {
-			if (!live()) return;
-			const message = control(data);
-			if (message?.type === "hello") greet(message, peerId);
-			else if (message) receive(message, peerId);
-		});
-		room.onError((error) => {
-			if (live() && error.code === "relay-failed")
-				handlers.problem(`No relay could be reached: ${error.message}`);
-		});
-		return joined;
-	};
-
-	let current = enter();
-	alone();
+	const room = await join<Control>({
+		id: options.id,
+		app: appId,
+		relays: options.relays,
+		stun: options.stun,
+		...(options.polyfill ? { polyfill: options.polyfill } : {}),
+		...(options.watch ? { watch: options.watch } : {}),
+		limit: limits.control,
+		events: {
+			join: (id) => room.post({ type: "hello", version, role }, id),
+			leave: (id) => {
+				greeted.delete(id);
+				if (partner?.id !== id) return;
+				const gone = partner;
+				partner = undefined;
+				handlers.lost(gone);
+				room.release();
+			},
+			message: (id, data) => {
+				const message = control(data);
+				if (message?.type === "hello") greet(message, id);
+				else if (message) receive(message, id);
+			},
+			problem: handlers.problem,
+		},
+	});
 	return {
 		leave: () => {
-			left = true;
 			clearTimeout(conflict);
-			clearTimeout(timer);
-			return moving ?? current.room.leave();
+			return room.leave();
 		},
 	};
 }

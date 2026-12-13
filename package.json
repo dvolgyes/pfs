@@ -19,6 +19,17 @@
 	"bin": {
 		"peer-file-send": "dist/src/cli/main.js"
 	},
+	"exports": {
+		"./core/*.js": {
+			"types": "./dist/src/core/*.d.ts",
+			"default": "./dist/src/core/*.js"
+		},
+		"./p2p/*.js": {
+			"types": "./dist/src/p2p/*.d.ts",
+			"default": "./dist/src/p2p/*.js"
+		},
+		"./package.json": "./package.json"
+	},
 	"files": [
 		"dist/src/cli",
 		"dist/src/core",

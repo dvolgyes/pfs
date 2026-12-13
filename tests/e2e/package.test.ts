@@ -101,3 +101,44 @@ test("the npm package pins every dependency, direct and indirect", async (t) => 
 		[],
 	);
 });
+
+test("the npm package exports its core and p2p modules with types, and nothing else", async (t) => {
+	const dir = await mkdtemp(join(tmpdir(), "pfs-exports-"));
+	t.after(() => rm(dir, { recursive: true, force: true }));
+	const { stdout } = await run(
+		"npm",
+		["pack", "--json", "--ignore-scripts", "--pack-destination", dir],
+		{ cwd: root },
+	);
+	const [packed] = JSON.parse(stdout) as {
+		filename: string;
+		files: { path: string }[];
+	}[];
+	assert.ok(packed);
+	const paths = packed.files.map((file) => file.path);
+	for (const module of ["core/id", "core/transfer", "p2p/room", "p2p/wire"]) {
+		assert.ok(paths.includes(`dist/src/${module}.js`), module);
+		assert.ok(paths.includes(`dist/src/${module}.d.ts`), module);
+	}
+	await run("tar", ["-xzf", join(dir, packed.filename), "-C", dir]);
+	await symlink(join(root, "node_modules"), join(dir, "package/node_modules"));
+	const probe = (specifier: string) =>
+		spawnSync(
+			process.execPath,
+			[
+				"--input-type=module",
+				"-e",
+				`const m = await import(${JSON.stringify(specifier)}); console.log(Object.keys(m).sort().join(" "));`,
+			],
+			{ cwd: join(dir, "package"), encoding: "utf8" },
+		);
+	const room = probe("peer-file-send/p2p/room.js");
+	assert.equal(room.status, 0, room.stderr);
+	assert.equal(room.stdout.trim(), "join");
+	const id = probe("peer-file-send/core/id.js");
+	assert.equal(id.status, 0, id.stderr);
+	assert.match(id.stdout, /\bappId\b.*\broomName\b/);
+	const cli = probe("peer-file-send/cli/main.js");
+	assert.notEqual(cli.status, 0);
+	assert.match(cli.stderr, /ERR_PACKAGE_PATH_NOT_EXPORTED/);
+});
