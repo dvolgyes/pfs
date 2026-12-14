@@ -17,12 +17,12 @@ import {
 import { check } from "../core/name.ts";
 import { create as phrase } from "../core/phrase.ts";
 import { limits } from "../core/protocol.ts";
-import { encode, path } from "../core/qr.ts";
 import { defaults, stun } from "../p2p/config.ts";
 import { type Fetch, fetch, type Shown as Offer } from "../p2p/receiver.ts";
 import { type Serve, serve } from "../p2p/sender.ts";
 import { Awake, screenLock } from "./awake.ts";
 import { details } from "./debug.ts";
+import { draw } from "./draw.ts";
 import { offered } from "./files.ts";
 import { help } from "./help.ts";
 import { installable } from "./install.ts";
@@ -42,6 +42,7 @@ import {
 	sweep,
 	where,
 } from "./save.ts";
+import { scan, type Texts } from "./scan.ts";
 
 type View = "home" | "send" | "scan" | "connect";
 type Flow = "send" | "connect";
@@ -63,6 +64,18 @@ const titles: Record<Flow, Partial<Record<Stage, string>>> = {
 		done: "File received",
 		failed: "File not received",
 	},
+};
+
+const texts: Texts = {
+	starting: "Starting the camera",
+	unsupported:
+		"This browser gives no camera access here. Enter the key instead.",
+	refused:
+		"The camera is not available, or access to it was refused. Enter the key instead.",
+	pointing: "Point the camera at the QR code.",
+	foreign:
+		"This QR code holds no peer-file-send link. Point the camera at the sender's code.",
+	stopped: (reason) => `The scanner stopped: ${reason}`,
 };
 
 function byId<T extends HTMLElement>(id: string): T {
@@ -435,7 +448,7 @@ function start(): void {
 		else if (entry === "push" && history.state?.view !== view)
 			history.pushState({ view }, "");
 		byId(view).querySelector<HTMLElement>("h1")?.focus();
-		if (view === "scan") scan();
+		if (view === "scan") look();
 		if (view === "home") tried = false;
 	}
 
@@ -467,10 +480,7 @@ function start(): void {
 		offer(id);
 		address = link(location.href, id);
 		shownKey = words ?? group(id);
-		const code = encode(address);
-		const qr = byId("qr");
-		qr.setAttribute("viewBox", `-4 -4 ${code.size + 8} ${code.size + 8}`);
-		qr.querySelector("path")?.setAttribute("d", path(code));
+		draw(byId("qr"), address);
 		byId("code").textContent = group(id);
 		byId("code").hidden = words !== undefined;
 		fill(byId("words"), words?.split(" "));
@@ -526,61 +536,20 @@ function start(): void {
 		}
 	}
 
-	function scan(): void {
+	function look(): void {
 		const halt = new AbortController();
-		let stream: MediaStream | undefined;
-		stop = () => {
-			halt.abort();
-			for (const track of stream?.getTracks() ?? []) track.stop();
-			video.srcObject = null;
-		};
-		status.textContent = "Starting the camera";
-		if (navigator.mediaDevices?.getUserMedia === undefined) {
-			status.textContent =
-				"This browser gives no camera access here. Enter the key instead.";
-			return;
-		}
-		const look = async (): Promise<void> => {
-			stream = await navigator.mediaDevices
-				.getUserMedia({ video: { facingMode: "environment" }, audio: false })
-				.then(
-					(media) => media,
-					() => undefined,
-				);
-			if (stream === undefined) {
-				status.textContent =
-					"The camera is not available, or access to it was refused. Enter the key instead.";
-				return;
-			}
-			if (halt.signal.aborted) return stop?.();
-			video.srcObject = stream;
-			await video.play();
-			const { BarcodeDetector, prepareZXingModule } = await import(
-				"barcode-detector/ponyfill"
-			);
-			prepareZXingModule({
-				overrides: {
-					locateFile: (file: string, prefix: string) =>
-						file.endsWith(".wasm")
-							? new URL(`vendor/${file}`, document.baseURI).href
-							: prefix + file,
-				},
-			});
-			const detector = new BarcodeDetector({ formats: ["qr_code"] });
-			status.textContent = "Point the camera at the QR code.";
-			while (!halt.signal.aborted) {
-				for (const { rawValue } of await detector.detect(video)) {
-					const found = await fromLink(rawValue);
-					if (halt.signal.aborted) return;
-					if (found.ok) return connect(found.id);
-					status.textContent =
-						"This QR code holds no peer-file-send link. Point the camera at the sender's code.";
-				}
-				await new Promise((done) => setTimeout(done, 150));
-			}
-		};
-		look().then(undefined, (error: Error) => {
-			status.textContent = `The scanner stopped: ${error.message}`;
+		stop = () => halt.abort();
+		void scan({
+			video,
+			status,
+			parse: async (raw) => {
+				const found = await fromLink(raw);
+				return found.ok ? found.id : undefined;
+			},
+			texts,
+			signal: halt.signal,
+		}).then((id) => {
+			if (id !== undefined) connect(id);
 		});
 	}
 
