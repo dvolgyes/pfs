@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { expect } from "@playwright/test";
 import { create, group, link } from "../../src/core/id.ts";
 import { encode } from "../../src/core/qr.ts";
+import { origin } from "./origin.ts";
 import { offline as test } from "./peers.ts";
 
 /** A Y4M video of a QR code, black on white, for Chromium's fake camera. */
@@ -38,7 +39,7 @@ async function video(text: string): Promise<string> {
 }
 
 const id = await create(128);
-const camera = await video(link("http://127.0.0.1:4173/", id));
+const camera = await video(link(origin, id));
 
 test.skip(
 	({ browserName }) => browserName !== "chromium",

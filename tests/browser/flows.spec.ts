@@ -1,5 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { create, group } from "../../src/core/id.ts";
+import { origin } from "./origin.ts";
 import { offline as test } from "./peers.ts";
 
 async function decode(page: Page): Promise<string> {
@@ -54,9 +55,7 @@ test("send shows a scannable ticket for each key size", async ({ page }) => {
 			"",
 		);
 		const scanned = await decode(page);
-		expect(scanned.toLowerCase()).toBe(
-			`http://127.0.0.1:4173/#${code}`.toLowerCase(),
-		);
+		expect(scanned.toLowerCase()).toBe(`${origin}#${code}`.toLowerCase());
 	}
 	await page.getByLabel("Transfer key").selectOption({ label: "Words" });
 	await expect(page.locator("#words li")).toHaveCount(4);

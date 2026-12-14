@@ -1,20 +1,19 @@
 import { defineConfig, devices } from "@playwright/test";
-
-const port = 4173;
+import { origin, port } from "./tests/browser/origin.ts";
 
 export default defineConfig({
 	testDir: "tests/browser",
 	fullyParallel: true,
 	workers: 2,
 	reporter: "list",
-	use: { baseURL: `http://127.0.0.1:${port}` },
+	use: { baseURL: origin },
 	projects: [
 		{ name: "chromium", use: { ...devices["Desktop Chrome"] } },
 		{ name: "firefox", use: { ...devices["Desktop Firefox"] } },
 	],
 	webServer: {
 		command: `node scripts/serve.mjs dist/web ${port}`,
-		url: `http://127.0.0.1:${port}/`,
+		url: origin,
 		reuseExistingServer: false,
 	},
 });
