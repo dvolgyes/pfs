@@ -28,8 +28,7 @@ export interface Offered extends Source {
 }
 
 export type Outcome =
-	| { readonly ok: true }
-	| { readonly ok: false; readonly error: string };
+	{ readonly ok: true } | { readonly ok: false; readonly error: string };
 
 export interface Serving {
 	readonly join: Omit<Options, "role" | "handlers">;

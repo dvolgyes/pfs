@@ -14,12 +14,7 @@ export interface Candidate {
 export type Path = "private" | "internet" | "relay";
 
 export type State =
-	| "new"
-	| "checking"
-	| "connected"
-	| "completed"
-	| "disconnected"
-	| "failed";
+	"new" | "checking" | "connected" | "completed" | "disconnected" | "failed";
 
 /** One connection attempt that the other device answered through the relays. */
 export interface Attempt {
