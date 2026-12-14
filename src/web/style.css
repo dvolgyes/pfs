@@ -209,6 +209,10 @@ header {
 	fill: #fff;
 }
 
+#source:hover {
+	filter: brightness(0.94);
+}
+
 :root[data-theme="light"] #source {
 	fill: #000;
 }
@@ -217,10 +221,6 @@ header {
 	display: none;
 	width: auto;
 	height: 18px;
-}
-
-#source:hover {
-	filter: brightness(0.94);
 }
 
 #theme {
