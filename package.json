@@ -46,7 +46,7 @@
 	},
 	"scripts": {
 		"clean": "rm -rf dist",
-		"build": "npm run --silent clean && tsc -p tsconfig.json && mkdir -p dist/src/vendor/trystero && cp src/vendor/trystero/*.mjs src/vendor/trystero/LICENSE dist/src/vendor/trystero/ && node scripts/licenses.mjs && node scripts/web.mjs",
+		"build": "npm run --silent clean && tsc -p tsconfig.json && cp src/build/sw.js src/build/theme.js dist/src/build/ && mkdir -p dist/src/vendor/trystero && cp src/vendor/trystero/*.mjs src/vendor/trystero/LICENSE dist/src/vendor/trystero/ && node scripts/licenses.mjs && node scripts/web.mjs",
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "biome check .",
 		"format": "biome check --write .",

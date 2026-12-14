@@ -13,7 +13,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const at = (relative) => fileURLToPath(new URL(relative, import.meta.url));
 const root = at("../");
 
-/** The npm packages that the page loads; scripts/web.mjs puts them into its import map. */
+/** The npm packages that the page loads; src/build/web.ts puts them into its import map. */
 const page = [
 	"@noble/secp256k1",
 	"@trystero-p2p/core",
