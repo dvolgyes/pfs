@@ -4,6 +4,8 @@
 The tag must equal the version in `package.json`.
 The workflow checks the registry signatures of the pinned dependencies, builds, runs the unit and end-to-end tests, and publishes with provenance.
 The package ships `npm-shrinkwrap.json`, so npm installs exactly the tested dependency tree, the indirect dependencies included.
+npm installs every entry of a shipped shrinkwrap, the dev entries too, so the workflow runs `scripts/shrinkwrap.mjs` just before it publishes.
+That script removes the dev entries; the repository keeps the full file.
 Yarn, pnpm and Bun ignore that file.
 
 The owner decided to publish with no security review; `PLAN.md` (section "Security") and the README record it.

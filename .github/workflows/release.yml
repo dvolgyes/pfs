@@ -40,6 +40,8 @@ jobs:
       - run: npm run build
       - name: Unit and end-to-end tests
         run: node --test --test-concurrency=1 "dist/tests/unit/**/*.test.js" "dist/tests/e2e/**/*.test.js"
+      - name: Cut the shipped shrinkwrap to the runtime tree
+        run: node scripts/shrinkwrap.mjs
       - name: Publish with provenance
         run: npm publish --provenance --ignore-scripts
         env:
