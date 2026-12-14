@@ -5,6 +5,8 @@
  * Each validator returns a new object with only the known fields, or `undefined`.
  */
 
+import { count, type Fields, fields, isToken, text, token } from "./check.ts";
+
 export const version = 1;
 
 export const limits = {
@@ -57,45 +59,17 @@ export type Data =
 	  };
 
 /** A new transfer value: 16 bytes from the platform CSPRNG in base64url. */
-export function transferValue(): string {
-	const bytes = crypto.getRandomValues(new Uint8Array(16));
-	return btoa(String.fromCharCode(...bytes))
-		.replaceAll("+", "-")
-		.replaceAll("/", "_")
-		.replace(/=+$/, "");
-}
-
-function isTransfer(value: unknown): value is string {
-	return typeof value === "string" && /^[A-Za-z0-9_-]{22}$/.test(value);
-}
+export const transferValue = token;
 
 function isDigest(value: unknown): value is string {
 	return typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
-}
-
-type Fields = Readonly<Record<string, unknown>>;
-
-function fields(value: unknown): Fields | undefined {
-	if (typeof value !== "object" || value === null || Array.isArray(value))
-		return undefined;
-	return Object.getPrototypeOf(value) === Object.prototype
-		? (value as Fields)
-		: undefined;
-}
-
-function count(value: unknown): value is number {
-	return Number.isSafeInteger(value) && (value as number) >= 0;
-}
-
-function text(value: unknown, max: number): value is string {
-	return typeof value === "string" && value.length <= max;
 }
 
 function offer(message: Fields): Offer | undefined {
 	const { name, bytes, digest, transfer, message: note } = message;
 	if (!text(name, limits.name) || !count(bytes) || typeof digest !== "boolean")
 		return undefined;
-	if (transfer !== undefined && !isTransfer(transfer)) return undefined;
+	if (transfer !== undefined && !isToken(transfer)) return undefined;
 	if (note !== undefined && !text(note, limits.message)) return undefined;
 	return {
 		type: "offer",
@@ -118,7 +92,7 @@ export function control(value: unknown): Control | undefined {
 		case "offer":
 			return offer(message);
 		case "resume":
-			return isTransfer(message.transfer) && count(message.bytes)
+			return isToken(message.transfer) && count(message.bytes)
 				? {
 						type: "resume",
 						transfer: message.transfer,
