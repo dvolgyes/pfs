@@ -163,7 +163,7 @@ test("the npm package exports its core and p2p modules and the WebRTC backends w
 	assert.match(cli.stderr, /ERR_PACKAGE_PATH_NOT_EXPORTED/);
 });
 
-test("a project that installs the packed package imports the core without the optional peers, and every export and a library page build with them", async (t) => {
+test("a project that installs the packed package imports the core and the relay hub without the optional peers, and every export and a library page build with them", async (t) => {
 	const dir = await mkdtemp(join(tmpdir(), "pfs-consumer-"));
 	t.after(() => rm(dir, { recursive: true, force: true }));
 	const { stdout } = await run(
@@ -203,7 +203,16 @@ test("a project that installs the packed package imports the core without the op
 			],
 			{ cwd: app, encoding: "utf8" },
 		);
-	for (const module of ["core/id", "core/check", "p2p/room", "web/draw"]) {
+	await run("npm", ["prune", "--ignore-scripts", "--no-audit", "--no-fund"], {
+		cwd: app,
+	});
+	for (const module of [
+		"core/id",
+		"core/check",
+		"p2p/room",
+		"web/draw",
+		"testing/hub",
+	]) {
 		const loaded = probe(`peer-file-send/${module}.js`);
 		assert.equal(loaded.status, 0, `${module}: ${loaded.stderr}`);
 	}

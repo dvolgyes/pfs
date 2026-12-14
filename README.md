@@ -55,7 +55,7 @@ The package exports these modules, each with types:
 | `peer-file-send/testing/*.js` | a local relay hub, the routing of a page into it, and Playwright fixtures |
 
 `build/web.js` with the QR scanner needs `barcode-detector`.
-`testing/*.js` needs `ws` and `mqtt-packet`, and the fixtures also need `@playwright/test`.
+The Playwright fixtures in `testing/fixtures.js` need `@playwright/test`.
 These are optional peer dependencies: install them in the app that uses those modules.
 
 ## Limits
