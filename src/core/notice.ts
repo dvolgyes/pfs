@@ -1,5 +1,5 @@
 /**
- * The licence inventory that the build writes to licenses.json (scripts/licenses.mjs): the project, each direct
+ * The licence inventory that the build writes to licenses.json (src/build/licenses.ts): the project, each direct
  * dependency with its indirect ones, and the code and fonts bundled from outside npm. The CLI prints it and the page
  * shows it. `text` is the page path of a licence text, where the page serves one.
  */
