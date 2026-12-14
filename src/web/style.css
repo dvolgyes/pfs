@@ -143,6 +143,35 @@ svg {
 	stroke-linejoin: round;
 }
 
+h1,
+h2,
+p,
+blockquote {
+	margin: 0;
+}
+
+h1,
+h2 {
+	letter-spacing: -0.047em;
+	line-height: 1.06;
+}
+
+h1 {
+	font-size: clamp(26px, 6.4vw, 34px);
+}
+
+h1:focus {
+	outline: none;
+}
+
+h2 {
+	font-size: 26px;
+}
+
+p {
+	color: var(--muted);
+}
+
 header {
 	max-width: 480px;
 	height: 74px;
@@ -178,14 +207,11 @@ header {
 	align-items: center;
 	justify-content: center;
 	color: var(--text);
+	fill: currentcolor;
 }
 
 #source:hover {
 	filter: brightness(0.94);
-}
-
-#source svg {
-	fill: currentcolor;
 }
 
 #theme {
@@ -211,11 +237,6 @@ header {
 	font-size: 15px;
 }
 
-header:has(#cancel:not([hidden])) #install,
-header:has(#cancel:not([hidden])) + .hint {
-	display: none;
-}
-
 .hint {
 	max-width: 480px;
 	margin: 0 auto 8px;
@@ -224,6 +245,11 @@ header:has(#cancel:not([hidden])) + .hint {
 	background: var(--panel);
 	color: var(--text);
 	font-size: 14px;
+}
+
+header:has(#cancel:not([hidden])) #install,
+header:has(#cancel:not([hidden])) + .hint {
+	display: none;
 }
 
 #help-dialog {
@@ -240,6 +266,24 @@ header:has(#cancel:not([hidden])) + .hint {
 
 #help-dialog::backdrop {
 	background: #0610208c;
+}
+
+.action {
+	gap: 12px;
+	margin-top: 16px;
+}
+
+.action button {
+	flex: 1;
+	min-height: 54px;
+	padding: 0 12px;
+	border-radius: 15px;
+	background: var(--panel);
+}
+
+.action .primary {
+	background: var(--yellow);
+	color: var(--ink);
 }
 
 .sheet {
@@ -297,15 +341,6 @@ header:has(#cancel:not([hidden])) + .hint {
 	font-size: 13px;
 }
 
-.sheet .action {
-	justify-content: flex-end;
-	margin-top: 20px;
-}
-
-.sheet .action button {
-	padding: 0 22px;
-}
-
 @media (max-width: 519px) {
 	#install {
 		width: 44px;
@@ -327,35 +362,6 @@ main {
 	min-height: calc(100svh - 94px);
 	margin: 10px auto 0;
 	padding-bottom: 32px;
-}
-
-h1,
-h2,
-p,
-blockquote {
-	margin: 0;
-}
-
-h1,
-h2 {
-	letter-spacing: -0.047em;
-	line-height: 1.06;
-}
-
-h1 {
-	font-size: clamp(26px, 6.4vw, 34px);
-}
-
-h1:focus {
-	outline: none;
-}
-
-h2 {
-	font-size: 26px;
-}
-
-p {
-	color: var(--muted);
 }
 
 .fine {
@@ -743,22 +749,13 @@ code {
 	opacity: 0.6;
 }
 
-.action {
-	gap: 12px;
-	margin-top: 16px;
+.sheet .action {
+	justify-content: flex-end;
+	margin-top: 20px;
 }
 
-.action button {
-	flex: 1;
-	min-height: 54px;
-	padding: 0 12px;
-	border-radius: 15px;
-	background: var(--panel);
-}
-
-.action .primary {
-	background: var(--yellow);
-	color: var(--ink);
+.sheet .action button {
+	padding: 0 22px;
 }
 
 .details {
