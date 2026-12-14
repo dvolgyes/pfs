@@ -102,6 +102,34 @@ test("the header links to the source on GitHub, and the help sends command-line 
 	await expect(usage).toHaveAttribute("rel", "noopener noreferrer");
 });
 
+for (const [width, shown] of [
+	[390, "mark"],
+	[1440, "lockup"],
+] as const)
+	test(`the GitHub link shows the ${shown} at ${width} px, white on dark and black on light`, async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width, height: 800 });
+		await page.goto("/");
+		const source = page.locator("#source");
+		const hidden = shown === "mark" ? "lockup" : "mark";
+		await expect(source.locator(`svg.${shown}`)).toBeVisible();
+		await expect(source.locator(`svg.${hidden}`)).toBeHidden();
+		const fill = () =>
+			source
+				.locator(`svg.${shown}`)
+				.evaluate((svg) => getComputedStyle(svg).fill);
+		for (const [theme, color] of [
+			["dark", "rgb(255, 255, 255)"],
+			["light", "rgb(0, 0, 0)"],
+		]) {
+			await page.evaluate((theme) => {
+				document.documentElement.dataset.theme = theme;
+			}, theme);
+			expect(await fill(), theme).toBe(color);
+		}
+	});
+
 test("a licence list in another format shows an error and no entries", async ({
 	page,
 }) => {

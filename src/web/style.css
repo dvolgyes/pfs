@@ -206,8 +206,17 @@ header {
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	color: var(--text);
-	fill: currentcolor;
+	fill: #fff;
+}
+
+:root[data-theme="light"] #source {
+	fill: #000;
+}
+
+#source .lockup {
+	display: none;
+	width: auto;
+	height: 18px;
 }
 
 #source:hover {
@@ -991,6 +1000,19 @@ blockquote {
 
 	header {
 		height: 96px;
+	}
+
+	#source {
+		width: auto;
+		padding: 0 14px;
+	}
+
+	#source .mark {
+		display: none;
+	}
+
+	#source .lockup {
+		display: block;
 	}
 
 	main {
