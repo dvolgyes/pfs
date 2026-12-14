@@ -98,7 +98,6 @@ export function help(
 	dialog: HTMLDialogElement,
 	list: HTMLElement,
 ): void {
-	let loading: Promise<void> | undefined;
 	const fill = async () => {
 		const data = await load().catch((error: Error) => {
 			console.warn(error.message);
@@ -110,10 +109,8 @@ export function help(
 				: render(data)),
 		);
 	};
-	button.addEventListener("click", () => {
-		dialog.showModal();
-		loading ??= fill();
-	});
+	button.addEventListener("click", () => dialog.showModal());
+	button.addEventListener("click", () => void fill(), { once: true });
 	dialog.addEventListener("click", (event) => {
 		if (event.target === dialog) dialog.close();
 	});
