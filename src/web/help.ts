@@ -1,7 +1,7 @@
 /**
- * The help dialog: how the page works, the motivation, and the licence inventory that the build writes
- * (src/core/licenses.json). The inventory loads on the first open, passes the `notice` format check, and reaches the
- * page only as text nodes; a licence path becomes a link only when it stays on the page's own origin.
+ * The help dialog: how the page works, the motivation, and the licence inventory that the build writes (in this
+ * project src/core/licenses.json). The inventory loads on the first open, passes the `notice` format check, and
+ * reaches the page only as text nodes; a licence path becomes a link only when it stays on the page's own origin.
  */
 
 import { type Notice, notice } from "../core/notice.ts";
@@ -85,21 +85,20 @@ function render(data: Notice): HTMLElement[] {
 	];
 }
 
-async function load(): Promise<Notice | undefined> {
-	const response = await fetch(
-		new URL("../core/licenses.json", import.meta.url),
-	);
+async function load(url: URL): Promise<Notice | undefined> {
+	const response = await fetch(url);
 	return response.ok ? notice(await response.json()) : undefined;
 }
 
-/** Opens `dialog` from `button`, and fills `list` with the licence inventory on the first open. */
+/** Opens `dialog` from `button`, and fills `list` with the licence inventory at `url` on the first open. */
 export function help(
 	button: HTMLButtonElement,
 	dialog: HTMLDialogElement,
 	list: HTMLElement,
+	url: URL,
 ): void {
 	const fill = async () => {
-		const data = await load().catch((error: Error) => {
+		const data = await load(url).catch((error: Error) => {
 			console.warn(error.message);
 			return undefined;
 		});

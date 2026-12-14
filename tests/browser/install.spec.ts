@@ -103,6 +103,30 @@ test("the service worker keeps the page for offline use, and an online reload ge
 	}
 });
 
+test("the service worker deletes only its own older caches, not those of other apps on the origin", async ({
+	page,
+}) => {
+	const others = [
+		"peerjet-0123456789abcdef",
+		"peer-file-send-x-0123456789abcdef",
+	];
+	await page.goto("/licenses/peer-file-send.txt");
+	await page.evaluate(
+		(names) => Promise.all(names.map((name) => caches.open(name))),
+		[...others, "peer-file-send-0123456789abcdef"],
+	);
+	await page.goto("/");
+	await expect
+		.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller))
+		.toBe(true);
+	const kept = await page.evaluate(() => caches.keys());
+	expect(kept.filter((name) => !others.includes(name))).toEqual([
+		expect.stringMatching(/^peer-file-send-[0-9a-f]{16}$/),
+	]);
+	expect(kept).not.toContain("peer-file-send-0123456789abcdef");
+	expect(kept).toEqual(expect.arrayContaining(others));
+});
+
 test("quick reloads under the service worker log no error", async ({
 	page,
 }) => {

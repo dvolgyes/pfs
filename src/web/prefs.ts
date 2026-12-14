@@ -1,6 +1,7 @@
 /**
  * The saved choices of the page, in local storage with no expiry, so that they last across visits on this browser:
- * the theme and the kind of transfer key. Without a saved theme the page follows the operating system; theme.js
+ * the theme and the kind of transfer key. Each app keeps them under its own name, because the pages of one origin share
+ * local storage. Without a saved theme the page follows the operating system; theme.js
  * applies the same rule before the first paint. A value that is not one of the current choices counts as not saved.
  */
 
@@ -9,23 +10,36 @@ export type Choice = "system" | "light" | "dark";
 /** The kinds of transfer key, as the values of the page's key select. */
 export type Key = "64" | "128" | "words";
 
-const names = { theme: "peer-file-send.theme", key: "peer-file-send.key" };
+/** The saved values of one app, as `<app>.theme` and `<app>.key` in local storage. */
+export type Store = {
+	readonly get: (name: string) => string | null;
+	readonly set: (name: string, value: string) => void;
+	readonly remove: (name: string) => void;
+};
+
 const query = "(prefers-color-scheme: dark)";
 const keys: readonly Key[] = ["64", "128", "words"];
 
 /** The saved theme; "system" when nothing is saved or storage is not available. */
-export function saved(store: Storage | undefined): Choice {
-	const value = store?.getItem(names.theme);
+export function saved(store: Store | undefined): Choice {
+	const value = store?.get("theme");
 	return value === "light" || value === "dark" ? value : "system";
 }
 
-/** Local storage, or undefined when the browser blocks it (for example with storage turned off for the site). */
-export function storage(): Storage | undefined {
+/** The local storage of `app`, or undefined when the browser blocks it (for example with storage turned off for the site). */
+export function storage(app: string): Store | undefined {
+	let local: Storage;
 	try {
-		return localStorage;
+		local = localStorage;
 	} catch {
 		return undefined;
 	}
+	const at = (name: string) => `${app}.${name}`;
+	return {
+		get: (name) => local.getItem(at(name)),
+		set: (name, value) => local.setItem(at(name), value),
+		remove: (name) => local.removeItem(at(name)),
+	};
 }
 
 /**
@@ -48,18 +62,18 @@ export function apply(root: HTMLElement, choice: Choice): void {
 /** Saves and applies a choice; "system" removes the saved value. */
 export function choose(
 	root: HTMLElement,
-	store: Storage | undefined,
+	store: Store | undefined,
 	choice: Choice,
 ): void {
-	if (choice === "system") store?.removeItem(names.theme);
-	else store?.setItem(names.theme, choice);
+	if (choice === "system") store?.remove("theme");
+	else store?.set("theme", choice);
 	apply(root, choice);
 }
 
 /** Follows changes of the operating system theme while no theme is saved, and calls `changed` after each. */
 export function follow(
 	root: HTMLElement,
-	store: Storage | undefined,
+	store: Store | undefined,
 	changed: () => void,
 ): void {
 	matchMedia(query).addEventListener("change", () => {
@@ -70,13 +84,13 @@ export function follow(
 }
 
 /** The saved key kind; 128 bits when nothing valid is saved, for example the 96 bits that older pages offered. */
-export function key(store: Storage | undefined): Key {
-	const value = store?.getItem(names.key);
+export function key(store: Store | undefined): Key {
+	const value = store?.get("key");
 	return keys.find((kind) => kind === value) ?? "128";
 }
 
 /** Saves a key kind; a value that is not a key kind is not saved. */
-export function keep(store: Storage | undefined, value: string): void {
+export function keep(store: Store | undefined, value: string): void {
 	const kind = keys.find((kind) => kind === value);
-	if (kind !== undefined) store?.setItem(names.key, kind);
+	if (kind !== undefined) store?.set("key", kind);
 }

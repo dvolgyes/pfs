@@ -107,7 +107,7 @@ function dialog(): Picker | undefined {
 
 function start(): void {
 	const root = document.documentElement;
-	const store = storage();
+	const store = storage("peer-file-send");
 	const status = byId<HTMLParagraphElement>("scan-status");
 	const video = byId<HTMLVideoElement>("video");
 	const text = byId<HTMLInputElement>("entry-text");
@@ -594,6 +594,7 @@ function start(): void {
 		byId<HTMLButtonElement>("help"),
 		byId<HTMLDialogElement>("help-dialog"),
 		byId("licenses"),
+		new URL("../core/licenses.json", import.meta.url),
 	);
 
 	for (const button of document.querySelectorAll<HTMLElement>("[data-go]"))

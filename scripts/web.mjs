@@ -16,6 +16,7 @@ import { inventory } from "./licenses.mjs";
  * list keep their notices in their files, and the fonts have fonts/OFL.txt.
  */
 
+const app = "peer-file-send";
 const at = (relative) => fileURLToPath(new URL(relative, import.meta.url));
 const site = at("../dist/web/");
 const built = at("../dist/src/");
@@ -81,7 +82,6 @@ await cp(
 await cp(`${modules}mqtt/dist/mqtt.esm.js`, `${site}vendor/mqtt.js`);
 for (const file of [
 	"style.css",
-	"theme.js",
 	"icon.svg",
 	"fonts",
 	"icons",
@@ -89,6 +89,17 @@ for (const file of [
 	"manifest.webmanifest",
 ])
 	await cp(at(`../src/web/${file}`), `${site}${file}`, { recursive: true });
+const left = (name, text) => {
+	const found = /%[A-Z]+%/.exec(text);
+	if (found !== null)
+		throw new Error(`${name} keeps the placeholder ${found[0]}`);
+	return text;
+};
+const theme = await readFile(at("../src/web/theme.js"), "utf8");
+await writeFile(
+	`${site}theme.js`,
+	left("theme.js", theme.replaceAll("%APP%", app)),
+);
 for (const [path, source] of Object.entries((await inventory()).copies))
 	await cp(source, `${site}${path}`);
 const page = (await readFile(at("../src/web/index.html"), "utf8"))
@@ -99,7 +110,7 @@ const page = (await readFile(at("../src/web/index.html"), "utf8"))
 	);
 if (!page.includes(policy) || !page.includes(map))
 	throw new Error("index.html lacks the CSP or the import map placeholder");
-await writeFile(`${site}index.html`, page);
+await writeFile(`${site}index.html`, left("index.html", page));
 
 const loaded = /\.(html|js|mjs|css|ttf|wasm|webmanifest|json)$/;
 const files = (await readdir(site, { recursive: true, withFileTypes: true }))
@@ -117,8 +128,9 @@ const worker = (await readFile(at("../src/web/sw.js"), "utf8"))
 		'["%FILES%"]',
 		JSON.stringify(files.map((file) => (file === "index.html" ? "./" : file))),
 	)
-	.replace("%VERSION%", hash.digest("hex").slice(0, 16));
-if (worker.includes("%FILES%") || worker.includes("%VERSION%"))
-	throw new Error("sw.js lacks the file list or the version placeholder");
-await writeFile(`${site}sw.js`, worker);
+	.replace("%VERSION%", hash.digest("hex").slice(0, 16))
+	.replace("%APP%", app);
+if (worker.includes("%FILES%"))
+	throw new Error("sw.js lacks the file list placeholder");
+await writeFile(`${site}sw.js`, left("sw.js", worker));
 process.stderr.write(`built ${site}\n`);

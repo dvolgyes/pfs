@@ -5,11 +5,13 @@
  * dvolgyes.github.io, can hold the caches of other sites), and stores no transfer data. It leaves image requests (the
  * tab and Apple icons) to the browser: Firefox logs an error when a navigation cancels an icon load that a service
  * worker handles, and an offline page needs no tab icon. A classic script, because tsc
- * output is an ES module; scripts/web.mjs fills in the page's files and a hash of them as the version.
+ * output is an ES module; the page build fills in the app name, the page's files and a hash
+ * of them as the version. It deletes only the older caches of its own app: other apps of the origin keep theirs.
  */
 {
 	const files = ["%FILES%"];
-	const name = "peer-file-send-%VERSION%";
+	const app = "%APP%";
+	const name = `${app}-%VERSION%`;
 
 	addEventListener("install", (event) => {
 		event.waitUntil(
@@ -31,7 +33,8 @@
 					Promise.all(
 						keys
 							.filter(
-								(key) => key.startsWith("peer-file-send-") && key !== name,
+								(key) =>
+									key !== name && key.slice(0, key.lastIndexOf("-")) === app,
 							)
 							.map((key) => caches.delete(key)),
 					),
