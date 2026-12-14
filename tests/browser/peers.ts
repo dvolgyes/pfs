@@ -71,6 +71,15 @@ export const test = base.extend<{
 	},
 });
 
+/**
+ * `test` with the local hub in every test, for pages that join a room with no peer: without it the page opens
+ * sockets to the public relays, and Firefox logs an error for each one that does not open or that the page closes
+ * before it opens.
+ */
+export const offline = test.extend<{ routed: undefined }>({
+	routed: [async ({ hub: _ }, use) => use(undefined), { auto: true }],
+});
+
 /** Starts a CLI sender for `file` and returns it with the code that it printed. */
 export async function sender(
 	file: string,

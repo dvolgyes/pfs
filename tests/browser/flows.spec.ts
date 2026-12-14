@@ -1,20 +1,6 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { create, group } from "../../src/core/id.ts";
-
-const problems = new WeakMap<Page, string[]>();
-
-test.beforeEach(({ page }) => {
-	const seen: string[] = [];
-	problems.set(page, seen);
-	page.on("pageerror", (error) => seen.push(error.message));
-	page.on("console", (message) => {
-		if (message.type() === "error") seen.push(message.text());
-	});
-});
-
-test.afterEach(({ page }) => {
-	expect(problems.get(page)).toEqual([]);
-});
+import { offline as test } from "./peers.ts";
 
 async function decode(page: Page): Promise<string> {
 	const image = (await page.locator("#ticket").screenshot()).toString("base64");

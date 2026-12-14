@@ -1,9 +1,10 @@
 import { writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { create, group, link } from "../../src/core/id.ts";
 import { encode } from "../../src/core/qr.ts";
+import { offline as test } from "./peers.ts";
 
 /** A Y4M video of a QR code, black on white, for Chromium's fake camera. */
 async function video(text: string): Promise<string> {
