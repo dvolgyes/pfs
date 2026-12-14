@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const serve = fileURLToPath(
-	new URL("../../scripts/serve.mjs", import.meta.url),
+	new URL("../../dist/src/build/serve.js", import.meta.url),
 );
 const built = fileURLToPath(new URL("../../dist/web", import.meta.url));
 
@@ -22,7 +22,7 @@ export async function site(dir: string, prefix = "/") {
 	child.stderr.setEncoding("utf8");
 	const [line] = (await once(child.stderr, "data")) as [string];
 	const url = / at (\S+)/.exec(line)?.[1];
-	if (url === undefined) throw new Error(`serve.mjs printed: ${line}`);
+	if (url === undefined) throw new Error(`serve.js printed: ${line}`);
 	const exit = once(child, "exit");
 	return {
 		root,

@@ -32,13 +32,37 @@
 			"types": "./dist/src/cli/backend.d.ts",
 			"default": "./dist/src/cli/backend.js"
 		},
+		"./web/main.js": null,
+		"./web/*.js": {
+			"types": "./dist/src/web/*.d.ts",
+			"default": "./dist/src/web/*.js"
+		},
+		"./build/web.js": {
+			"types": "./dist/src/build/web.d.ts",
+			"default": "./dist/src/build/web.js"
+		},
+		"./build/licenses.js": {
+			"types": "./dist/src/build/licenses.d.ts",
+			"default": "./dist/src/build/licenses.js"
+		},
+		"./build/serve.js": {
+			"types": "./dist/src/build/serve.d.ts",
+			"default": "./dist/src/build/serve.js"
+		},
+		"./testing/*.js": {
+			"types": "./dist/src/testing/*.d.ts",
+			"default": "./dist/src/testing/*.js"
+		},
 		"./package.json": "./package.json"
 	},
 	"files": [
+		"dist/src/build",
 		"dist/src/cli",
 		"dist/src/core",
 		"dist/src/p2p",
+		"dist/src/testing",
 		"dist/src/vendor",
+		"dist/src/web",
 		"npm-shrinkwrap.json"
 	],
 	"publishConfig": {
@@ -51,7 +75,7 @@
 		"lint": "biome check .",
 		"format": "biome check --write .",
 		"test": "npm run --silent build && node --test \"dist/tests/unit/**/*.test.js\"",
-		"serve": "node scripts/serve.mjs dist/web 4173",
+		"serve": "node dist/src/build/serve.js dist/web 4173",
 		"test:e2e": "npm run --silent build && node --test --test-concurrency=1 \"dist/tests/e2e/**/*.test.js\"",
 		"test:browser": "npm run --silent build && playwright test",
 		"prepublishOnly": "npm run --silent build"
@@ -72,5 +96,25 @@
 		"@webrtc-node/webrtc": "0.3.3",
 		"mqtt": "5.17.0",
 		"werift": "0.29.4"
+	},
+	"peerDependencies": {
+		"@playwright/test": "^1.66.0",
+		"barcode-detector": "^3.2.6",
+		"mqtt-packet": "^10.0.0",
+		"ws": "^8.23.2"
+	},
+	"peerDependenciesMeta": {
+		"@playwright/test": {
+			"optional": true
+		},
+		"barcode-detector": {
+			"optional": true
+		},
+		"mqtt-packet": {
+			"optional": true
+		},
+		"ws": {
+			"optional": true
+		}
 	}
 }

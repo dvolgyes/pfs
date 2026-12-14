@@ -2,8 +2,8 @@ import { randomBytes } from "node:crypto";
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, type Page } from "@playwright/test";
-import { kinds } from "../relay-hub/hub.ts";
-import { relayArgs } from "./bridge.ts";
+import { relayArgs } from "../../src/testing/bridge.ts";
+import { kinds } from "../../src/testing/hub.ts";
 import { cli, digest, enter, mib, sender, test, undialog } from "./peers.ts";
 
 test.describe.configure({ timeout: 120_000 });

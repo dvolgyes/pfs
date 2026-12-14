@@ -9,7 +9,7 @@ import { create } from "../../src/core/id.ts";
 import type { Control, Role } from "../../src/core/protocol.ts";
 import { type Kind, kinds, type Relays } from "../../src/p2p/config.ts";
 import { open, type Peer, type Session } from "../../src/p2p/session.ts";
-import { RelayHub } from "../relay-hub/hub.ts";
+import { RelayHub } from "../../src/testing/hub.ts";
 
 const wait = 20_000;
 const offer: Control = {

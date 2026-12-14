@@ -10,7 +10,7 @@ import {
 	join,
 	type Room,
 } from "../../src/p2p/room.ts";
-import { RelayHub } from "../relay-hub/hub.ts";
+import { RelayHub } from "../../src/testing/hub.ts";
 
 const wait = 20_000;
 const polyfill = await backends["webrtc-node"]();

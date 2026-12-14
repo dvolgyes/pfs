@@ -3,7 +3,7 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { expect } from "@playwright/test";
 import { create, group } from "../../src/core/id.ts";
-import { relayArgs } from "./bridge.ts";
+import { relayArgs } from "../../src/testing/bridge.ts";
 import { cli, enter, sender, test, undialog } from "./peers.ts";
 
 test.describe.configure({ timeout: 120_000 });

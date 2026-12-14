@@ -11,7 +11,7 @@ import { type Fetching, fetch, type Store } from "../../src/p2p/receiver.ts";
 import { type Offered, type Report, serve } from "../../src/p2p/sender.ts";
 import { open } from "../../src/p2p/session.ts";
 import { type Line, wire } from "../../src/p2p/wire.ts";
-import { RelayHub } from "../relay-hub/hub.ts";
+import { RelayHub } from "../../src/testing/hub.ts";
 
 const polyfill = await backends["webrtc-node"]();
 

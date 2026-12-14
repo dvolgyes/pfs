@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { execFile, spawnSync } from "node:child_process";
-import { mkdtemp, readFile, rm, symlink } from "node:fs/promises";
+import {
+	access,
+	mkdir,
+	mkdtemp,
+	readFile,
+	rm,
+	symlink,
+	writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -10,7 +18,7 @@ import { promisify } from "node:util";
 const run = promisify(execFile);
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 const allowed =
-	/^(LICENSE|README\.md|package\.json|npm-shrinkwrap\.json|dist\/src\/(cli|core|p2p|vendor)\/.+)$/;
+	/^(LICENSE|README\.md|package\.json|npm-shrinkwrap\.json|dist\/src\/(build|cli|core|p2p|testing|vendor|web)\/.+)$/;
 
 test("the npm package holds only the CLI and its notices, and the packed CLI runs", async (t) => {
 	const dir = await mkdtemp(join(tmpdir(), "pfs-pack-"));
@@ -153,4 +161,120 @@ test("the npm package exports its core and p2p modules and the WebRTC backends w
 	const cli = probe("peer-file-send/cli/main.js");
 	assert.notEqual(cli.status, 0);
 	assert.match(cli.stderr, /ERR_PACKAGE_PATH_NOT_EXPORTED/);
+});
+
+test("a project that installs the packed package imports the core without the optional peers, and every export and a library page build with them", async (t) => {
+	const dir = await mkdtemp(join(tmpdir(), "pfs-consumer-"));
+	t.after(() => rm(dir, { recursive: true, force: true }));
+	const { stdout } = await run(
+		"npm",
+		["pack", "--json", "--ignore-scripts", "--pack-destination", dir],
+		{ cwd: root },
+	);
+	const [packed] = JSON.parse(stdout) as { filename: string }[];
+	assert.ok(packed);
+	const app = join(dir, "app");
+	await mkdir(app);
+	await writeFile(
+		join(app, "package.json"),
+		JSON.stringify({ name: "demo-app", private: true, type: "module" }),
+	);
+	const npm = (args: string[]) =>
+		run(
+			"npm",
+			[
+				"install",
+				"--prefer-offline",
+				"--ignore-scripts",
+				"--no-audit",
+				"--no-fund",
+				...args,
+			],
+			{ cwd: app },
+		);
+	await npm([join(dir, packed.filename)]);
+	const probe = (specifier: string) =>
+		spawnSync(
+			process.execPath,
+			[
+				"--input-type=module",
+				"-e",
+				`const m = await import(${JSON.stringify(specifier)}); console.log(Object.keys(m).sort().join(" "));`,
+			],
+			{ cwd: app, encoding: "utf8" },
+		);
+	for (const module of ["core/id", "core/check", "p2p/room", "web/draw"]) {
+		const loaded = probe(`peer-file-send/${module}.js`);
+		assert.equal(loaded.status, 0, `${module}: ${loaded.stderr}`);
+	}
+
+	const manifest = JSON.parse(
+		await readFile(join(root, "package.json"), "utf8"),
+	) as {
+		devDependencies: Record<string, string>;
+		peerDependencies: Record<string, string>;
+	};
+	await npm(
+		Object.keys(manifest.peerDependencies).map(
+			(name) => `${name}@${manifest.devDependencies[name]}`,
+		),
+	);
+	const exported: Record<string, string> = {
+		"core/check": "count fields isToken member text token",
+		"build/web": "build extensible sources",
+		"build/licenses": "inventory",
+		"build/serve": "serve",
+		"testing/hub": "RelayHub kinds",
+		"testing/bridge": "bridge relayArgs",
+		"testing/fixtures": "offline test",
+		"web/draw": "draw",
+	};
+	for (const [module, names] of Object.entries(exported)) {
+		const loaded = probe(`peer-file-send/${module}.js`);
+		assert.equal(loaded.status, 0, `${module}: ${loaded.stderr}`);
+		assert.equal(loaded.stdout.trim(), names, module);
+	}
+	const page = probe("peer-file-send/web/main.js");
+	assert.match(page.stderr, /ERR_PACKAGE_PATH_NOT_EXPORTED/);
+
+	await mkdir(join(app, "page"));
+	await mkdir(join(app, "src"));
+	await writeFile(
+		join(app, "page/index.html"),
+		'<!doctype html>\n<meta http-equiv="Content-Security-Policy" content="%CSP%">\n<script src="theme.js"></script>\n<script type="importmap">{}</script>\n<script type="module" src="src/main.js"></script>\n<svg id="qr"><path/></svg>\n',
+	);
+	await writeFile(
+		join(app, "src/main.js"),
+		'import { draw } from "peer-file-send/web/draw.js";\ndraw(document.querySelector("#qr"), "demo");\n',
+	);
+	await writeFile(
+		join(app, "build.mjs"),
+		`import { build } from "peer-file-send/build/web.js";\nawait build(${JSON.stringify(
+			{
+				site: join(app, "site"),
+				page: join(app, "page"),
+				assets: [],
+				modules: { src: join(app, "src") },
+				app: "demo-app",
+				library: true,
+				scanner: false,
+			},
+		)});\n`,
+	);
+	const built = spawnSync(process.execPath, ["build.mjs"], {
+		cwd: app,
+		encoding: "utf8",
+	});
+	assert.equal(built.status, 0, built.stderr);
+	const html = await readFile(join(app, "site/index.html"), "utf8");
+	assert.match(html, /"peer-file-send\/":"\.\/vendor\/peer-file-send\/"/);
+	assert.doesNotMatch(html, /wasm-unsafe-eval|barcode-detector/);
+	await access(join(app, "site/vendor/peer-file-send/web/draw.js"));
+	await assert.rejects(
+		access(join(app, "site/vendor/peer-file-send/web/draw.d.ts")),
+	);
+	assert.match(
+		await readFile(join(app, "site/sw.js"), "utf8"),
+		/const app = "demo-app"/,
+	);
 });

@@ -1,7 +1,7 @@
 import type { BrowserContext } from "@playwright/test";
 import { WebSocket } from "ws";
-import { defaults, kinds } from "../../src/p2p/config.ts";
-import type { RelayHub } from "../relay-hub/hub.ts";
+import { defaults, kinds } from "../p2p/config.ts";
+import type { RelayHub } from "./hub.ts";
 
 /**
  * Routes the page's sockets to the default relays into the local hub: the default relay `i` of each kind becomes

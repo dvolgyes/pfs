@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { type TestContext, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { generate, type Packet, parser } from "mqtt-packet";
-import { RelayHub } from "../relay-hub/hub.ts";
+import { RelayHub } from "../../src/testing/hub.ts";
 
 const wait = 2000;
 const offer = { offer_id: "offer", offer: "description" };

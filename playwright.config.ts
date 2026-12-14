@@ -12,7 +12,7 @@ export default defineConfig({
 		{ name: "firefox", use: { ...devices["Desktop Firefox"] } },
 	],
 	webServer: {
-		command: `node scripts/serve.mjs dist/web ${port}`,
+		command: `node dist/src/build/serve.js dist/web ${port}`,
 		url: origin,
 		reuseExistingServer: false,
 	},

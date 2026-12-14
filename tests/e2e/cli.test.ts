@@ -17,7 +17,7 @@ import { type TestContext, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { size } from "../../src/cli/term.ts";
-import { RelayHub } from "../relay-hub/hub.ts";
+import { RelayHub } from "../../src/testing/hub.ts";
 
 const main = fileURLToPath(new URL("../../src/cli/main.js", import.meta.url));
 const wait = 60_000;

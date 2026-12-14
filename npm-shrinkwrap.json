@@ -30,6 +30,26 @@
 			},
 			"engines": {
 				"node": ">=22"
+			},
+			"peerDependencies": {
+				"@playwright/test": "^1.66.0",
+				"barcode-detector": "^3.2.6",
+				"mqtt-packet": "^10.0.0",
+				"ws": "^8.23.2"
+			},
+			"peerDependenciesMeta": {
+				"@playwright/test": {
+					"optional": true
+				},
+				"barcode-detector": {
+					"optional": true
+				},
+				"mqtt-packet": {
+					"optional": true
+				},
+				"ws": {
+					"optional": true
+				}
 			}
 		},
 		"node_modules/@babel/runtime": {
